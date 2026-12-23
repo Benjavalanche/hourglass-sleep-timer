@@ -301,7 +301,7 @@ public static class IconArt
     {
         int[] sizes = { 16, 24, 32, 48, 64, 128, 256 };
         byte[][] images = new byte[sizes.Length][];
-        for (int i = 0; i < sizes.Length; i++) images[i] = PiecePng(sizes[i], sizes[i], Theme.All[0], 0.45, false);
+        for (int i = 0; i < sizes.Length; i++) images[i] = PiecePng(sizes[i], sizes[i], Theme.All[Theme.Default], 0.45, false);
         using (BinaryWriter w = new BinaryWriter(File.Create(path)))
         {
             w.Write((short)0); w.Write((short)1); w.Write((short)sizes.Length);

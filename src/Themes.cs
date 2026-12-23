@@ -21,6 +21,7 @@ public partial class Theme
     public bool Bevel, Gloss, RedClose;
     public bool Light { get { return Ink.R < 128; } }
     public Color? Rim;                // border color, when it isn't the frame's
+    public const int Default = 1; // Midnight
     public bool IsCustom, PieceOnly;  // PieceOnly: offered as a timepiece, not as a window style
     // A Windows style, which draws its own kind of controls. Custom themes only borrow the timepieces.
     public bool Era { get { return !IsCustom && Kind >= Kind.Win31; } }

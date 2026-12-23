@@ -20,7 +20,7 @@ public partial class TimerApp
     readonly Timepiece glass = new Timepiece();
     readonly DispatcherTimer frames = new DispatcherTimer(DispatcherPriority.Render);
     DateTime lastFrame = DateTime.UtcNow;
-    Theme theme = Theme.All[0], piece = Theme.All[0]; // the window style and the timepiece
+    Theme theme = Theme.All[Theme.Default], piece = Theme.All[Theme.Default]; // the window style and the timepiece
     HwndSource source;
     HotKeys hotkeys;
     int capturing = -1; // hotkey row waiting for a key press
@@ -524,8 +524,8 @@ public partial class TimerApp
 
     public void ApplyTheme()
     {
-        theme = Theme.Find(Settings.Get("theme", "0")) ?? Theme.All[0];
-        if (theme.PieceOnly) theme = Theme.All[0];
+        theme = Theme.Find(Settings.Get("theme", Theme.All[Theme.Default].Id)) ?? Theme.All[Theme.Default];
+        if (theme.PieceOnly) theme = Theme.All[Theme.Default];
         Theme own = Theme.Find(Settings.Get("piece", "")) ?? theme;
         piece = own.Piece ?? own;
         glass.Scene.Theme = piece;

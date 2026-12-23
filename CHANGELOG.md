@@ -2,6 +2,10 @@
 
 Hourglass Sleep Timer is made by Benjavalanche (idea and direction) and Claude Opus 5.6 by Anthropic (design and code).
 
+## 5.2 (December 22, 2026)
+
+- A fresh start is now the Midnight window with its blue hourglass, set for 8 hours. If you already picked a theme, it stays
+
 ## 5.1 (December 22, 2026)
 
 - The window stops shrinking before the text gets hard to read

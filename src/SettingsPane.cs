@@ -12,7 +12,7 @@ using Forms = System.Windows.Forms;
 
 public partial class TimerApp
 {
-    public const string Version = "5.1";
+    public const string Version = "5.2";
     static readonly string[] tabNames = { "Themes", "Timer", "Bedtime", "Alerts", "Hotkeys", "Window", "Install", "About" };
     static readonly string[] tabIcons = { "\uE790", "\uE916", "\uE708", "\uEA8F", "\uE765", "\uE737", "\uE896", "\uE946" };
     public readonly Dictionary<string, FrameworkElement> Parts = new Dictionary<string, FrameworkElement>(); // the open tab's controls, by name

@@ -28,7 +28,7 @@ public class Timepiece : FrameworkElement
 
     public static void Forget(Theme t) { fixedParts.Remove(t); }
 
-    public Timepiece() { Scene.Theme = Theme.All[0]; }
+    public Timepiece() { Scene.Theme = Theme.All[Theme.Default]; }
 
     public bool Transition { get { return intro >= 0 || boom >= 0; } }
     public void PlayIntro() { intro = 0; boom = -1; }

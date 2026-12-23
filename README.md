@@ -5,7 +5,7 @@
 **A sleep timer for Windows that goes as long as you need, and looks good doing it.**
 
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0067C0)
-![Version](https://img.shields.io/badge/version-5.1-F2A541)
+![Version](https://img.shields.io/badge/version-5.2-F2A541)
 ![One file](https://img.shields.io/badge/one%20file-no%20dependencies-3DDCA3)
 ![No internet](https://img.shields.io/badge/internet%20access-none-7C5CFF)
 
@@ -49,7 +49,7 @@ The whole program changes, not just the picture. The Windows styles bring back t
 <img src="docs/set95.webp" alt="Settings with gray raised buttons, square check boxes and a blue title bar">
 </details>
 
-There are twelve more, from desert dusk to a living spaceship, each with its own timepiece:
+It starts out in Midnight, set for 8 hours. There are twelve styles like it, from desert dusk to a living spaceship, each with its own timepiece:
 
 <img src="docs/timepieces.webp" alt="Twelve themes, with hourglasses, a sundial, a candle, an alarm clock, TNT, orbs, liquid metal and a living ship">
 
