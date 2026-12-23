@@ -132,6 +132,7 @@ public class Settings
         return values.TryGetValue(key, out v) ? v : fallback;
     }
 
+    public void Remove(string key) { values.Remove(key); }
     public void Clear() { values.Clear(); Save(); }
     public void Set(string key, string value) { values[key] = value; }
     public bool GetBool(string key, bool fallback) { return Get(key, fallback ? "1" : "0") == "1"; }

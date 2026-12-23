@@ -1,0 +1,18 @@
+# Bubblegum: a light, round and very pink theme
+name            = Bubblegum
+top             = #FFE3F1
+bottom          = #FFC2E0
+text            = #5A1E44
+accent          = #E0368C
+accent 2        = #8F4BE0
+buttons         = #D0FFFFFF
+lines           = #50B0407A
+boxes           = #FFFFFF
+box text        = #5A1E44
+font            = Comic Sans MS
+corners         = 36
+button corners  = 16
+border          = 3
+border color    = #FFFFFF
+timepiece       = orbs
+frame           = #D05A9A

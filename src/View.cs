@@ -13,19 +13,20 @@ using System.Windows.Threading;
 
 public partial class TimerApp
 {
-    const double PlainWidth = 412, WideWidth = 806;
+    const double Shadow = 32, PaneWidth = 470; // the shadow takes 16 on each side
 
     public Window Window;
     public readonly TaskbarProgress Taskbar = new TaskbarProgress();
     readonly Timepiece glass = new Timepiece();
     readonly DispatcherTimer frames = new DispatcherTimer(DispatcherPriority.Render);
     DateTime lastFrame = DateTime.UtcNow;
-    Theme theme = Theme.All[0];
+    Theme theme = Theme.All[0], piece = Theme.All[0]; // the window style and the timepiece
     HwndSource source;
     HotKeys hotkeys;
     int capturing = -1; // hotkey row waiting for a key press
     string viewKey;
     TextBlock timeText, statusText;
+    double zoom = 1;
 
     public T Find<T>(string name) where T : class { return (T)Window.FindName(name); }
 
@@ -44,6 +45,10 @@ public partial class TimerApp
             Window.Left = left;
             Window.Top = top;
         }
+        Window.Width = Math.Max(Window.MinWidth, Math.Min(4000, Settings.GetNum("width", 412)));
+        Window.Height = Math.Max(Window.MinHeight, Math.Min(4000, Settings.GetNum("height", 700)));
+        Window.SizeChanged += delegate { Arrange(); };
+        Find<FrameworkElement>("ProgressTrack").SizeChanged += delegate { ShowProgress(); };
         Window.Topmost = Settings.GetBool("topmost", false);
         Window.MouseLeftButtonDown += delegate { Drag(Window, "", MainPad); };
         Window.PreviewMouseDown += delegate { if (alerting) { StopAlert(); UpdateView(); } };
@@ -56,7 +61,7 @@ public partial class TimerApp
         Window.PreviewKeyDown += OnKey;
         Window.IsVisibleChanged += delegate { viewKey = null; UpdateView(); };
         Window.StateChanged += delegate { SyncSpeed(); };
-        Window.Activated += delegate { SyncSpeed(); };
+        Window.Activated += delegate { CheckThemeFiles(); SyncSpeed(); };
         Window.Deactivated += delegate { SyncSpeed(); };
         glass.MouseWheel += delegate(object s, MouseWheelEventArgs e)
         {
@@ -68,6 +73,9 @@ public partial class TimerApp
         Click("MinButton", delegate { Window.WindowState = WindowState.Minimized; });
         Click("MiniButton", delegate { SetMini(!MiniShown); if (MiniShown) Window.Hide(); });
         Click("SettingsButton", delegate { ShowSettings(!SettingsShown); });
+        Click("MenuMini", delegate { SetMini(!MiniShown); });
+        Click("MenuSettings", delegate { ShowSettings(!SettingsShown); });
+        Click("MenuAbout", delegate { ShowSettings(true); ShowTab(7); });
         Click("StartButton", delegate { if (Timer.Active || alerting) Cancel(); else StartChosen(); });
         Click("PauseButton", TogglePause);
         Click("MinusBig", delegate { Adjust(-BigStep); });
@@ -83,7 +91,10 @@ public partial class TimerApp
             r.GroupName = "Action";
             r.IsChecked = Action == i;
             r.FontSize = 12;
-            r.Checked += delegate { SetAction(index); };
+            r.Checked += delegate
+            {
+                if (index != Action) SetAction(index);
+            };
             Find<Panel>("Actions").Children.Add(r);
         }
 
@@ -309,9 +320,120 @@ public partial class TimerApp
     IntPtr Hook(IntPtr hwnd, int msg, IntPtr w, IntPtr l, ref bool handled)
     {
         if (msg == 0x0312) { HotKey(w.ToInt32() - 1); handled = true; }
+        else if (msg == 0x0084 && Window.WindowState == WindowState.Normal) // which edge is the mouse on?
+        {
+            int edge = Edge(hwnd, (short)(l.ToInt64() & 0xFFFF), (short)(l.ToInt64() >> 16 & 0xFFFF));
+            if (edge > 0) { handled = true; return (IntPtr)edge; }
+        }
+        else if (msg == 0x0024) FitMaximized(hwnd, l);
+        else if (msg == 0x0231) sizeBefore = new Size(Window.ActualWidth, Window.ActualHeight);
+        else if (msg == 0x0232 && sizeBefore != new Size(Window.ActualWidth, Window.ActualHeight)) Resized();
         else if (msg == 0x007E || msg == 0x001A && w.ToInt32() == 0x2F) // screens or the taskbar changed
             Window.Dispatcher.BeginInvoke(DispatcherPriority.Background, new System.Action(Redock));
         return IntPtr.Zero;
+    }
+
+    void ShowProgress()
+    {
+        FrameworkElement fill = Find<FrameworkElement>("Progress");
+        double w = Timer.Active ? Math.Max(0, Find<FrameworkElement>("ProgressTrack").ActualWidth - 2 * fill.Margin.Left) * Timer.Progress : 0;
+        if (Math.Abs(w - fill.Width) > 0.4 || double.IsNaN(fill.Width) || w == 0) fill.Width = w;
+    }
+
+    // ---------- Size ----------
+
+    Size sizeBefore;
+    double plainWidth; // the width to go back to when settings close, or 0
+
+    // Scales the controls to the window. Wide windows put the timepiece beside them.
+    void Arrange()
+    {
+        double w = Window.ActualWidth - Shadow, h = Window.ActualHeight - Shadow, pane = SettingsShown ? PaneWidth : 0;
+        if (w <= 0 || h <= 0) return;
+        double tall = Math.Min(w / (380 + pane), h / 668), wide = Math.Min(w / (690 + pane), h / 440);
+        bool side = wide > tall * 1.05;
+        zoom = Math.Max(0.3, Math.Min(4, side ? wide : tall));
+        FrameworkElement scaled = Find<FrameworkElement>("Scaled"), controls = Find<FrameworkElement>("Controls");
+        ScaleTransform now = scaled.LayoutTransform as ScaleTransform;
+        if (now == null || Math.Abs(now.ScaleX - zoom) > 0.001) scaled.LayoutTransform = new ScaleTransform(zoom, zoom);
+        TextOptions.SetTextFormattingMode(Window, Math.Abs(zoom - 1) < 0.01 ? TextFormattingMode.Display : TextFormattingMode.Ideal);
+        DockPanel.SetDock(controls, side ? Dock.Right : Dock.Bottom);
+        controls.Width = side ? 350 : double.NaN;
+        controls.Margin = new Thickness(side ? 12 : 0, 0, 0, 0);
+        Border band = Find<Border>("TitleBand");
+        band.Height = (theme.Menu ? 24 : 42) * zoom;
+        band.Margin = theme.Bevel && theme.Menu ? new Thickness(theme.Edge, theme.Edge, theme.Edge, 0) : new Thickness(0);
+    }
+
+    // The user finished dragging an edge.
+    void Resized()
+    {
+        plainWidth = 0;
+        SaveSize();
+        int dock = Settings.GetInt("dock", -1, -1, 8);
+        if (dock >= 0) DockTo(Window, "", dock, MainPad); else SavePlace(Window, "");
+        Settings.Save();
+    }
+
+    void SaveSize()
+    {
+        if (Window.WindowState != WindowState.Normal) return;
+        Settings.SetNum("width", Math.Round(Window.ActualWidth - (SettingsShown ? PaneWidth * zoom : 0)));
+        Settings.SetNum("height", Math.Round(Window.ActualHeight));
+    }
+
+    public void SetSize(double width, double height)
+    {
+        RECT r;
+        System.Drawing.Rectangle area;
+        Measure(Window, MainPad, out r, out area);
+        double k = Scale(source.Handle), extra = SettingsShown ? PaneWidth * Math.Max(Math.Min((width - Shadow) / 380, (height - Shadow) / 668), Math.Min((width - Shadow) / 690, (height - Shadow) / 440)) : 0;
+        Window.WindowState = WindowState.Normal;
+        Window.Width = Math.Min(width + extra, area.Width / k + 24);
+        Window.Height = Math.Min(height, area.Height / k + 24);
+        Window.UpdateLayout();
+        plainWidth = SettingsShown ? width : 0;
+        Settings.SetNum("width", width);
+        Settings.SetNum("height", Window.Height);
+        int dock = Settings.GetInt("dock", -1, -1, 8);
+        if (dock >= 0) DockTo(Window, "", dock, MainPad); else KeepOnScreen();
+        Settings.Save();
+    }
+
+    void KeepOnScreen()
+    {
+        RECT r;
+        System.Drawing.Rectangle area;
+        int inset = Measure(Window, MainPad, out r, out area), w = r.Right - r.Left, h = r.Bottom - r.Top;
+        if (r.Left > area.Right || r.Right < area.Left) return; // hidden off to the side on purpose
+        Move(Window, Math.Max(area.Left - inset, Math.Min(r.Left, area.Right - w + inset)), Math.Max(area.Top - inset, Math.Min(r.Top, area.Bottom - h + inset)));
+    }
+
+    // Windows' code for the edge or corner at a screen position, or 0. The visible edge is 16 in from the window's.
+    static int Edge(IntPtr hwnd, int x, int y)
+    {
+        RECT r;
+        GetWindowRect(hwnd, out r);
+        double k = Scale(hwnd), near = 21 * k, corner = 38 * k;
+        double left = x - r.Left, right = r.Right - x, top = y - r.Top, bottom = r.Bottom - y;
+        if (Math.Min(Math.Min(left, right), Math.Min(top, bottom)) > near) return 0;
+        bool l = left < corner, t = top < corner, rr = right < corner, b = bottom < corner;
+        if (t && l) return 13;
+        if (t && rr) return 14;
+        if (b && l) return 16;
+        if (b && rr) return 17;
+        return left <= near ? 10 : right <= near ? 11 : top <= near ? 12 : 15;
+    }
+
+    // A maximized window leaves the taskbar visible.
+    static void FitMaximized(IntPtr hwnd, IntPtr info)
+    {
+        System.Windows.Forms.Screen s = System.Windows.Forms.Screen.FromHandle(hwnd);
+        int pad = (int)(13 * Scale(hwnd));
+        System.Runtime.InteropServices.Marshal.WriteInt32(info, 8, s.WorkingArea.Width + 2 * pad);
+        System.Runtime.InteropServices.Marshal.WriteInt32(info, 12, s.WorkingArea.Height + 2 * pad);
+        System.Runtime.InteropServices.Marshal.WriteInt32(info, 16, s.WorkingArea.Left - s.Bounds.Left - pad);
+        System.Runtime.InteropServices.Marshal.WriteInt32(info, 20, s.WorkingArea.Top - s.Bounds.Top - pad);
     }
 
     // ---------- Theme ----------
@@ -324,29 +446,134 @@ public partial class TimerApp
         return c;
     }
 
-    public void ApplyTheme(int index)
+    // look: the window style. timepiece: another theme's timepiece, or "" for the one that matches.
+    public void SetTheme(string look, string timepiece)
     {
-        theme = Theme.All[index];
-        glass.Scene.Theme = theme;
-        if (miniGlass != null) miniGlass.Scene.Theme = theme;
+        Settings.Set("theme", look);
+        Settings.Set("piece", timepiece);
+        ApplyTheme();
+        Changed();
+    }
+
+    // Picks up edits to custom theme files when the window comes back to the front.
+    void CheckThemeFiles()
+    {
+        if (loading || exiting || !Theme.Refresh(false)) return;
+        ApplyTheme();
+        if (SettingsShown && Settings.GetInt("tab", 0, 0, 8) == 0) ShowTab(0);
+    }
+
+    public void ApplyTheme()
+    {
+        theme = Theme.Find(Settings.Get("theme", "0")) ?? Theme.All[0];
+        Theme own = Theme.Find(Settings.Get("piece", "")) ?? theme;
+        piece = own.Piece ?? own;
+        glass.Scene.Theme = piece;
+        if (miniGlass != null) miniGlass.Scene.Theme = piece;
         ResourceDictionary r = Window.Resources;
-        r["Accent"] = Art.Solid(Art.Light(theme.Accent, 0.15));
-        r["AccentFill"] = Art.Ramp(20, ButtonShade(Brightness(theme.Accent) > 165 ? Art.Mix(theme.Accent, theme.Accent2, 0.55) : theme.Accent), ButtonShade(theme.Accent2));
-        r["Rim"] = Art.Ramp(50, Art.Light(theme.Frame, 0.5), theme.Frame, theme.FrameDark, theme.Frame);
+        r["Accent"] = Art.Solid(theme.Light ? Art.Dark(theme.Accent, 0.15) : Art.Light(theme.Accent, theme.Era ? 0.35 : 0.15));
+        Brush fill = Art.Ramp(20, ButtonShade(Brightness(theme.Accent) > 165 ? Art.Mix(theme.Accent, theme.Accent2, 0.55) : theme.Accent), ButtonShade(theme.Accent2));
+        r["AccentFill"] = fill;
+        r["PrimaryFill"] = theme.Primary ?? fill;
+        r["PrimaryInk"] = Art.Solid(theme.PrimaryInk);
+        r["Ink"] = Art.Solid(theme.Ink);
+        r["Soft"] = Art.Solid(Art.Alpha(theme.Ink, 0.78));
+        r["Glass"] = Art.Solid(theme.Fill);
+        r["GlassHover"] = Art.Solid(Art.Alpha(theme.Ink, theme.Light ? 0.12 : 0.24));
+        r["Line"] = Art.Solid(theme.Rule);
+        r["Field"] = Art.Solid(theme.Field);
+        r["FieldInk"] = Art.Solid(theme.FieldInk);
+        r["TitleInk"] = Art.Solid(theme.TitleInk);
+        r["EdgeLight"] = theme.Bevel ? Brushes.White : Brushes.Transparent;
+        r["EdgeDark"] = theme.Bevel ? Art.Solid(Color.FromRgb(96, 96, 96)) : Brushes.Transparent;
+        r["Shine"] = theme.Gloss ? Art.Ramp(90, Color.FromArgb(110, 255, 255, 255), Color.FromArgb(40, 255, 255, 255), Color.FromArgb(0, 255, 255, 255), Color.FromArgb(0, 255, 255, 255)) : Brushes.Transparent;
+        // A picked button: colored in, or pressed down in the raised style.
+        r["OnFill"] = theme.Bevel && theme.Era ? Art.Solid(Color.FromRgb(228, 228, 228)) : fill;
+        r["OnInk"] = theme.Bevel && theme.Era ? Brushes.Black : Brushes.White;
+        r["OnEdgeLight"] = theme.Bevel ? Art.Solid(Color.FromRgb(96, 96, 96)) : Brushes.Transparent;
+        r["OnEdgeDark"] = theme.Bevel ? Brushes.White : Brushes.Transparent;
+        r["NavOn"] = theme.Bevel && theme.Era || theme.Kind == Kind.WinXP && theme.Era ? Brushes.White : r["Glass"];
+        r["PrimaryEdge"] = !theme.Era ? Art.Solid(Color.FromArgb(112, 255, 255, 255)) : theme.Bevel ? Brushes.Black : Art.Solid(theme.Accent);
+        r["PrimaryWidth"] = new Thickness(theme.Era && theme.Kind <= Kind.Win7 ? 2 : 1);
+        r["CapFill"] = theme.Menu ? theme.Bevel ? Art.Solid(theme.Fill) : Art.Ramp(80, Color.FromRgb(122, 170, 250), Color.FromRgb(36, 94, 220)) : Art.Solid(Color.FromArgb(1, 255, 255, 255));
+        r["CapEdge"] = theme.Menu && !theme.Bevel ? Art.Solid(Color.FromArgb(190, 255, 255, 255)) : Brushes.Transparent;
+        r["CapInk"] = theme.Menu && theme.Bevel ? Brushes.Black : Art.Solid(theme.TitleInk);
+        r["CapLight"] = theme.Menu ? r["EdgeLight"] : Brushes.Transparent;
+        r["CapDark"] = theme.Menu ? r["EdgeDark"] : Brushes.Transparent;
+        r[typeof(CheckBox)] = r[theme.ClassicChecks ? "Classic" : "Switch"];
+        ProgressStyle(r, fill);
+
+        Border band = Find<Border>("TitleBand");
+        band.Background = theme.Title;
+        double round = theme.Menu && theme.Bevel ? 0 : theme.Corner;
+        band.CornerRadius = new CornerRadius(round, round, 0, 0);
+        Button close = Find<Button>("CloseButton");
+        if (theme.RedClose) { close.Background = Art.Ramp(90, Color.FromRgb(233, 140, 120), Color.FromRgb(200, 50, 28)); close.Foreground = Brushes.White; }
+        else { close.ClearValue(Control.BackgroundProperty); close.ClearValue(Control.ForegroundProperty); }
+
+        bool menu = theme.Menu;
+        Find<UIElement>("MenuBar").Visibility = menu ? Visibility.Visible : Visibility.Collapsed;
+        Find<UIElement>("MiniButton").Visibility = Find<UIElement>("SettingsButton").Visibility = menu ? Visibility.Collapsed : Visibility.Visible;
+        FrameworkElement header = Find<FrameworkElement>("Header");
+        header.Height = menu ? 24 : 38;
+        header.Margin = menu ? new Thickness(7, theme.Bevel ? 2 : 1, 7, 0) : new Thickness(14, 4, 12, 0);
+        foreach (string n in new[] { "MiniButton", "SettingsButton", "MinButton", "CloseButton" })
+        {
+            Button b = Find<Button>(n);
+            b.Width = menu ? 20 : 32;
+            b.Height = menu ? 18 : 28;
+            b.FontSize = menu ? 9 : 12;
+            b.Margin = new Thickness(menu && theme.Kind != Kind.Win31 ? 1.5 : 0, 0, 0, 0);
+        }
+        TextBlock heading = Find<TextBlock>("Heading");
+        heading.FontSize = menu ? 12.5 : 14;
+        heading.TextAlignment = theme.Era && theme.Kind == Kind.Win31 ? TextAlignment.Center : TextAlignment.Left;
+        Find<UIElement>("AppIcon").Visibility = theme.Era ? Visibility.Visible : Visibility.Collapsed;
+        r["Rim"] = theme.Rim.HasValue ? Art.Solid(theme.Rim.Value) : Art.Ramp(50, Art.Light(theme.Frame, 0.5), theme.Frame, theme.FrameDark, theme.Frame);
         r["RimWidth"] = new Thickness(theme.Edge);
         r["ThemeFont"] = new FontFamily(theme.Font);
-        r["Corner"] = new CornerRadius(theme.Corner);
+        r["Corner"] = theme.Era && theme.Kind == Kind.WinXP ? new CornerRadius(theme.Corner, theme.Corner, 0, 0) : new CornerRadius(theme.Corner);
         r["PillCorner"] = new CornerRadius(theme.Pill);
         Find<Border>("Base").Background = Art.Ramp(70, theme.Top, theme.Bottom);
         Find<Border>("Texture").Background = theme.Texture();
-        Find<UIElement>("Backdrop").Opacity = 1 - Settings.GetNum("glass", 0.12);
-        BitmapImage icon = Picture(IconArt.PiecePng(48, 48, theme, 0.35, false));
+        Find<UIElement>("Backdrop").Opacity = 1 - Settings.GetNum("glass", 0);
+        BitmapImage icon = Picture(IconArt.PiecePng(48, 48, piece, 0.35, false));
         Window.Icon = icon;
+        Find<Image>("AppIcon").Source = icon;
+        Arrange();
         if (!Timer.Active) message = null;
         ThemeOverlays();
         glass.InvalidateVisual();
         trayKey = viewKey = null;
         if (!loading) UpdateView();
+    }
+
+    // The bar under the time: a thin line, or the era's own progress bar.
+    void ProgressStyle(ResourceDictionary r, Brush fill)
+    {
+        Border track = Find<Border>("ProgressTrack"), bar = Find<Border>("Progress");
+        Kind k = theme.Kind;
+        bool chunky = theme.Era && k <= Kind.Win7;
+        track.Height = chunky ? 14 : 4;
+        track.CornerRadius = bar.CornerRadius = new CornerRadius(chunky ? k >= Kind.WinXP ? 3 : 0 : 2);
+        track.BorderThickness = new Thickness(chunky ? 1 : 0);
+        bar.Height = chunky ? 10 : 4;
+        bar.Margin = new Thickness(chunky ? 2 : 0, 0, chunky ? 2 : 0, 0);
+        track.Background = !chunky ? Art.Solid(Art.Alpha(theme.Ink, 0.2)) : k == Kind.Win95 ? Brushes.Transparent : k == Kind.WinVista ? Art.Solid(Color.FromArgb(40, 255, 255, 255)) : Brushes.White;
+        track.BorderBrush = Art.Solid(chunky ? k == Kind.WinVista ? Color.FromArgb(120, 255, 255, 255) : k == Kind.Win31 ? Colors.Black : Color.FromRgb(120, 120, 120) : Colors.Transparent);
+        Brush green = Art.Ramp(90, Color.FromRgb(200, 245, 192), Color.FromRgb(47, 196, 47), Color.FromRgb(189, 240, 180));
+        bar.Background = !chunky ? fill : k == Kind.Win31 ? Art.Solid(theme.Accent) : k == Kind.Win95 ? Blocks(Art.Solid(theme.Accent)) : k == Kind.WinXP ? Blocks(green)
+            : Art.Ramp(90, Color.FromRgb(182, 245, 176), Color.FromRgb(16, 179, 42), Color.FromRgb(76, 224, 92));
+    }
+
+    static Brush Blocks(Brush color)
+    {
+        DrawingBrush b = new DrawingBrush(new GeometryDrawing(color, null, new RectangleGeometry(new Rect(0, 0, 8, 10))));
+        b.TileMode = TileMode.Tile;
+        b.ViewportUnits = b.ViewboxUnits = BrushMappingMode.Absolute;
+        b.Viewport = b.Viewbox = new Rect(0, 0, 10, 10);
+        b.Freeze();
+        return b;
     }
 
     static BitmapImage Picture(byte[] png)
@@ -423,7 +650,7 @@ public partial class TimerApp
         }
         else if (message != null) status = message;
         else if (AtClock) status = verb + " at " + ClockChoice().ToString("ddd d MMM ") + ClockChoice().ToShortTimeString();
-        else status = theme.Ready;
+        else status = piece.Ready;
 
         // Nothing below runs unless something visible changed.
         string key = time + status + on + Timer.Paused + warned + alerting + SettingsShown;
@@ -432,14 +659,15 @@ public partial class TimerApp
         viewKey = key;
 
         timeText.Text = time;
-        timeText.Foreground = warned || alerting ? Art.Solid(Color.FromRgb(255, 160, 140)) : Brushes.White;
+        timeText.Foreground = warned || alerting ? Art.Solid(theme.Light ? Color.FromRgb(190, 30, 20) : Color.FromRgb(255, 160, 140)) : Art.Solid(theme.Ink);
+        ShowProgress();
         statusText.Text = status;
         Find<UIElement>("SetupRow").Visibility = on ? Visibility.Collapsed : Visibility.Visible;
         Find<UIElement>("AdjustRow").Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         Find<UIElement>("PauseButton").Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         Find<Button>("PauseButton").Content = Timer.Paused ? "Resume" : "Pause";
         Button start = Find<Button>("StartButton");
-        start.Content = alerting ? "Dismiss" : on ? "Cancel" : theme.StartText;
+        start.Content = alerting ? "Dismiss" : on ? "Cancel" : piece.StartText;
         start.IsEnabled = on || alerting || Chosen() > TimeSpan.Zero;
 
         Window.Title = (on ? time + " - " : "") + Installer.AppName + (Test ? " (TEST)" : "");

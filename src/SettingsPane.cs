@@ -8,14 +8,17 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using Forms = System.Windows.Forms;
 
 public partial class TimerApp
 {
-    public const string Version = "3.0";
+    public const string Version = "5.0";
     static readonly string[] tabNames = { "Themes", "Timer", "Bedtime", "Alerts", "Hotkeys", "Window", "Install", "About" };
+    static readonly string[] tabIcons = { "\uE790", "\uE916", "\uE708", "\uEA8F", "\uE765", "\uE737", "\uE896", "\uE946" };
     public readonly Dictionary<string, FrameworkElement> Parts = new Dictionary<string, FrameworkElement>(); // the open tab's controls, by name
     StackPanel page;
     double shifted;
+    readonly RadioButton[] tabs = new RadioButton[tabNames.Length];
 
     public bool SettingsShown { get { return Find<UIElement>("SettingsPane").Visibility == Visibility.Visible; } }
 
@@ -26,7 +29,10 @@ public partial class TimerApp
         {
             int index = i;
             RadioButton r = new RadioButton();
-            r.Content = tabNames[i];
+            r.Style = (Style)Window.FindResource("Nav");
+            r.Content = tabNames[index];
+            r.Tag = tabIcons[index];
+            tabs[index] = r;
             r.GroupName = "Tab";
             r.Checked += delegate { if (SettingsShown) ShowTab(index); };
             Find<Panel>("Tabs").Children.Add(r);
@@ -36,13 +42,23 @@ public partial class TimerApp
     public void ShowSettings(bool on)
     {
         if (on == SettingsShown) return;
+        bool normal = Window.WindowState == WindowState.Normal;
+        double now = Window.ActualWidth > 0 ? Window.ActualWidth : Window.Width, pane = PaneWidth * zoom;
         Find<UIElement>("SettingsPane").Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-        Window.Width = on ? WideWidth : PlainWidth;
+        if (normal)
+        {
+            double widest = Forms.Screen.FromHandle(source.Handle).WorkingArea.Width / Scale(source.Handle) + 24;
+            if (on) { plainWidth = now; Window.Width = Math.Min(widest, now + pane); }
+            else { Window.Width = plainWidth > 0 ? plainWidth : Math.Max(Window.MinWidth, now - pane); plainWidth = 0; }
+        }
+        Window.UpdateLayout();
+        Arrange();
         Window.UpdateLayout();
         Find<Button>("SettingsButton").Content = on ? "\uE72B" : "\uE713";
         Find<Button>("SettingsButton").ToolTip = on ? "Close settings" : "Settings";
         int dock = Settings.GetInt("dock", -1, -1, 8);
-        if (dock >= 0) DockTo(Window, "", dock, MainPad);
+        if (!normal) { }
+        else if (dock >= 0) DockTo(Window, "", dock, MainPad);
         else if (on) // slide left if the panel would hang off the screen, and back again afterwards
         {
             RECT r;
@@ -60,8 +76,8 @@ public partial class TimerApp
 
         if (on)
         {
-            RadioButton tab = (RadioButton)Find<Panel>("Tabs").Children[Settings.GetInt("tab", 0, 0, tabNames.Length - 1)];
-            if (tab.IsChecked == true) ShowTab(Find<Panel>("Tabs").Children.IndexOf(tab)); else tab.IsChecked = true;
+            int open = Settings.GetInt("tab", 0, 0, tabNames.Length - 1);
+            if (tabs[open].IsChecked == true) ShowTab(open); else tabs[open].IsChecked = true;
         }
         else
         {
@@ -77,7 +93,7 @@ public partial class TimerApp
         if (capturing >= 0) { capturing = -1; hotkeys.Register(); }
         Settings.SetNum("tab", index);
         Settings.Save();
-        ((RadioButton)Find<Panel>("Tabs").Children[index]).IsChecked = true;
+        tabs[index].IsChecked = true;
         page.Children.Clear();
         Parts.Clear();
         Find<ScrollViewer>("Scroller").ScrollToTop();
@@ -96,48 +112,104 @@ public partial class TimerApp
 
     // ---------- Tabs ----------
 
+    bool pickPiece; // which half of the Themes page is open
+
     void ThemesTab()
     {
-        string group = null;
-        UniformGrid grid = null;
-        for (int i = 0; i < Theme.All.Length; i++)
+        UniformGrid halves = new UniformGrid();
+        halves.Rows = 1;
+        halves.Margin = new Thickness(-3, 0, -3, 2);
+        for (int i = 0; i < 2; i++)
         {
-            int index = i;
-            Theme t = Theme.All[i];
-            string g = i < 5 ? "Hourglasses" : i < 7 ? "Long ago" : i < 9 ? "The 20th century" : "The far future";
-            if (g != group)
-            {
-                Head(group = g);
-                grid = new UniformGrid();
-                grid.Columns = 4;
-                grid.HorizontalAlignment = HorizontalAlignment.Left;
-                page.Children.Add(grid);
-            }
-            Image pic = new Image();
-            pic.Source = Picture(IconArt.PiecePng(68, 80, t, 0.35, true));
-            pic.Width = 68;
-            pic.Height = 80;
-            TextBlock name = new TextBlock();
-            name.Text = t.Name;
-            name.FontSize = 10.5;
-            name.FontFamily = new FontFamily(t.Font);
-            name.HorizontalAlignment = HorizontalAlignment.Center;
-            StackPanel inside = new StackPanel();
-            inside.Children.Add(pic);
-            inside.Children.Add(name);
-            RadioButton b = new RadioButton();
-            b.GroupName = "Theme";
-            b.Height = 106;
-            b.Width = 82;
-            b.Margin = new Thickness(2);
-            b.Background = Art.Ramp(70, t.Top, t.Bottom);
-            b.Content = inside;
-            b.ToolTip = t.Name;
-            b.IsChecked = t == theme;
-            b.Click += delegate { ApplyTheme(index); Settings.SetNum("theme", index); Changed(); };
-            grid.Children.Add(b);
+            bool second = i == 1;
+            RadioButton half = Chip(second ? "Timepiece" : "Window style", "Half", second == pickPiece);
+            half.Click += delegate { pickPiece = second; ShowTab(0); };
+            Parts["half" + i] = half;
+            halves.Children.Add(half);
         }
-        Note("Each theme changes the timepiece, colors, font, shapes, wording, icon and sound together.");
+        page.Children.Add(halves);
+        Note(pickPiece ? "The clock or object that counts down. Any of them works with any window style." : "How the whole program looks: colors, font, buttons and title bar.");
+
+        UniformGrid grid = new UniformGrid();
+        grid.Columns = pickPiece ? 4 : 3;
+        grid.Margin = new Thickness(-3, 0, -3, 4);
+        page.Children.Add(grid);
+        string look = theme.Id, timepiece = Theme.Find(Settings.Get("piece", "")) == null ? "" : Settings.Get("piece", "");
+        List<Theme> all = new List<Theme>(Theme.All);
+        all.AddRange(Theme.Mine);
+        if (pickPiece) Tile(grid, "Match window", theme.Piece ?? theme, "piece.match", timepiece == "", delegate { SetTheme(look, ""); });
+        foreach (Theme each in all)
+        {
+            Theme t = each;
+            if (pickPiece) Tile(grid, PieceName(t), t.Piece ?? t, "piece" + t.Id, timepiece == t.Id, delegate { SetTheme(theme.Id, t.Id); });
+            else Tile(grid, t.Name, t, "look" + t.Id, look == t.Id, delegate { SetTheme(t.Id, Settings.Get("piece", "")); });
+        }
+
+        if (pickPiece) { Note("Match window goes back to the timepiece made for the window style. The timepiece also sets the icon, start button wording and alert sound."); return; }
+        Head("Make your own");
+        Label("1. Press Create a theme. A text file opens, with a note beside every setting.");
+        Label("2. Change some colors, save, then click this window. It updates straight away.");
+        Label("3. For your own timepiece, put a picture in the themes folder and type its name after \"timepiece\".");
+        PressRow("Create a theme", delegate
+        {
+            if (Test) return;
+            string path;
+            try { path = Theme.CreateFile(); }
+            catch (Exception ex) { MessageBox.Show(Window, "That didn't work: " + ex.Message, Installer.AppName); return; }
+            Theme.Refresh(true);
+            SetTheme(Path.GetFileName(path), "");
+            ShowTab(0);
+            using (System.Diagnostics.Process.Start("notepad.exe", "\"" + path + "\"")) { }
+        });
+        if (theme.File != null)
+        {
+            string file = theme.File;
+            PressRow("Edit " + theme.Name, delegate { if (!Test) using (System.Diagnostics.Process.Start("notepad.exe", "\"" + file + "\"")) { } });
+        }
+        if (theme.Problems != "") Label("These lines in " + theme.Name + " couldn't be used:\n" + theme.Problems);
+        PressRow("Open the themes folder", delegate
+        {
+            if (Test) return;
+            Directory.CreateDirectory(Theme.Folder);
+            using (System.Diagnostics.Process.Start("explorer.exe", "\"" + Theme.Folder + "\"")) { }
+        });
+        Note("Theme files are plain text, so they're safe to share. To add someone else's, put the file in the themes folder. \"Custom\" above is the example you start from.");
+    }
+
+    static string PieceName(Theme t)
+    {
+        if (t.Kind == Kind.Win31 && !t.IsCustom) return "Clock 3.1";
+        return t.Era ? t.Name.Replace("Windows ", "Progress ") : t.Name;
+    }
+
+    void Tile(Panel grid, string label, Theme t, string part, bool on, System.Action pick)
+    {
+        Image pic = new Image();
+        pic.Source = Picture(pickPiece ? IconArt.PiecePng(68, 80, t, 0.35, true) : IconArt.WindowPng(184, 138, t));
+        pic.Width = pickPiece ? 68 : 92;
+        pic.Height = pickPiece ? 80 : 69;
+        TextBlock name = new TextBlock();
+        name.Text = label;
+        name.FontSize = pickPiece ? 10 : 11;
+        name.TextTrimming = TextTrimming.CharacterEllipsis;
+        name.MaxWidth = pickPiece ? 78 : 98;
+        name.HorizontalAlignment = HorizontalAlignment.Center;
+        StackPanel inside = new StackPanel();
+        inside.Children.Add(pic);
+        inside.Children.Add(name);
+        RadioButton b = new RadioButton();
+        b.GroupName = "Theme";
+        b.Style = (Style)Window.FindResource("Tile");
+        b.Height = pickPiece ? 104 : 94;
+        b.Margin = new Thickness(4);
+        if (pickPiece) { b.Background = Art.Ramp(70, t.Top, t.Bottom); name.Foreground = Art.Solid(t.Ink); name.FontFamily = new FontFamily(t.Font); }
+        else { name.SetResourceReference(TextBlock.ForegroundProperty, "Ink"); b.SetResourceReference(Control.BackgroundProperty, "Glass"); name.Margin = new Thickness(0, 3, 0, 0); }
+        b.Content = inside;
+        b.ToolTip = label;
+        b.IsChecked = on;
+        b.Click += delegate { pick(); };
+        Parts[part] = b;
+        grid.Children.Add(b);
     }
 
     void TimerTab()
@@ -168,12 +240,62 @@ public partial class TimerApp
         Toggle("idlewait", "Wait until I've been away for 5 minutes", false, null);
         Toggle("busywait", "Wait for downloads and heavy work to finish", false, null);
         Note("Holds off until the processor and network have been quiet for a minute.");
+        Toggle("upwait", "Wait while this PC is streaming", false, null);
+        LabelRow("Streaming means uploading over", Entry("up.limit", UploadLimit.ToString("0.#") + " Mbps", delegate(string s)
+        {
+            double v;
+            System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(s, @"^\s*(\d+([.,]\d+)?)\s*(mbps|mb|m)?\s*$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (m.Success && double.TryParse(m.Groups[1].Value.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out v) && v >= 0.1 && v <= 10000) Settings.SetNum("up.limit", v);
+            return UploadLimit.ToString("0.#") + " Mbps";
+        }));
+        LabelRow("Stopped when it's under that for", Entry("up.calm", Durations.Short(TimeSpan.FromSeconds(UploadCalm)), delegate(string s)
+        {
+            TimeSpan t;
+            if (Durations.TryParse(s, out t) && t.TotalSeconds >= 10 && t.TotalHours <= 12) Settings.SetNum("up.calm", t.TotalSeconds);
+            return Durations.Short(TimeSpan.FromSeconds(UploadCalm));
+        }));
+        TextBlock live = Say("Measuring this PC's upload...", 12, "Soft", new Thickness(0, 1, 0, 3));
+        Parts["up.now"] = live;
+        WatchUpload(live);
+        Note("Games and video sent to a TV, tablet or phone upload steadily, usually at 5 to 50 Mbps. The PC stays awake until that stops.");
+        LabelRow("Longest to wait", Entry("waitmax", WaitLabel(), delegate(string s)
+        {
+            TimeSpan t;
+            if (s.Trim() == "0") Settings.SetNum("waitmax", 0);
+            else if (Durations.TryParse(s, out t)) Settings.SetNum("waitmax", t.TotalSeconds);
+            return WaitLabel();
+        }));
+        Note("After this long it goes ahead anyway. Use 0 to wait as long as it takes. ");
         Toggle("fade", "Fade the volume out over the last minute", false, delegate { if (!Settings.GetBool("fade", false)) Fader.Restore(); });
         Note("Your volume goes back to normal when you return.");
         Toggle("repeat", "Repeat (Just alert and Open a file only)", false, null);
         Toggle("keepawake", "Keep the PC awake while counting", true, TimerChanged);
         string file = Settings.Get("open.file", "");
         PressRow("File to open: " + (file == "" ? "none chosen" : Path.GetFileName(file)), delegate { if (PickFile()) ShowTab(1); });
+    }
+
+    string WaitLabel()
+    {
+        double s = Settings.GetNum("waitmax", 0);
+        return s <= 0 ? "0" : Durations.Short(TimeSpan.FromSeconds(s));
+    }
+
+    // Shows the current upload while the Timer page is open.
+    void WatchUpload(TextBlock live)
+    {
+        UploadMeter meter = new UploadMeter();
+        meter.Read = Upload.Read;
+        meter.QuietFor(DateTime.UtcNow, 1);
+        System.Windows.Threading.DispatcherTimer t = new System.Windows.Threading.DispatcherTimer();
+        t.Interval = TimeSpan.FromSeconds(4.2);
+        t.Tick += delegate
+        {
+            FrameworkElement open;
+            if (exiting || !Parts.TryGetValue("up.now", out open) || open != live) { t.Stop(); return; }
+            meter.QuietFor(DateTime.UtcNow, 1);
+            live.Text = "This PC is uploading " + meter.Mbps.ToString("0.0") + " Mbps right now.";
+        };
+        t.Start();
     }
 
     TextBox Step(string key, Func<int> now)
@@ -190,12 +312,9 @@ public partial class TimerApp
     {
         Head("Bedtime");
         Toggle("bedtime", "Count down to bedtime automatically", false, null);
-        LabelRow("Bedtime", Entry("bedtime.at", BedtimeLabel(), delegate(string s)
-        {
-            DateTime t;
-            if (TryClock(s, out t)) Settings.Set("bedtime.at", t.ToString("HH:mm", CultureInfo.InvariantCulture));
-            return BedtimeLabel();
-        }));
+        LabelRow("Bedtime", Clock("bedtime.at", "23:30"));
+        Toggle("bedtime.weekend", "Different time on Friday and Saturday", false, null);
+        LabelRow("Friday and Saturday", Clock("bedtime.late", "23:59"));
         UniformGrid row = new UniformGrid();
         row.Rows = 1;
         row.Margin = new Thickness(-3, 6, -3, 4);
@@ -223,10 +342,15 @@ public partial class TimerApp
         Note("The countdown starts 15 minutes before, and uses the action picked on the timer. Cancel it to skip that night. The app needs to be running, so turn on Start with Windows too.");
     }
 
-    string BedtimeLabel()
+    TextBox Clock(string key, string fallback)
     {
-        DateTime t;
-        return TryClock(Settings.Get("bedtime.at", "23:30"), out t) ? t.ToShortTimeString() : "23:30";
+        Func<string> now = delegate { DateTime t; return TryClock(Settings.Get(key, fallback), out t) ? t.ToShortTimeString() : fallback; };
+        return Entry(key, now(), delegate(string s)
+        {
+            DateTime t;
+            if (TryClock(s, out t)) Settings.Set(key, t.ToString("HH:mm", CultureInfo.InvariantCulture));
+            return now();
+        });
     }
 
     void AlertsTab()
@@ -244,6 +368,7 @@ public partial class TimerApp
         Toggle("notify.window", "Bring the timer to the front", true, null);
         Toggle("notify.balloon", "Windows notification", false, null);
         Toggle("notify.flash", "Flash the taskbar button", false, null);
+        Toggle("notify.banner", "Large banner across the top of the screen", false, null);
         Toggle("notify.glow", "Glow around the edge of the screen", false, null);
         PressRow("Try it", delegate
         {
@@ -251,7 +376,7 @@ public partial class TimerApp
             PlaySound();
             System.Windows.Threading.DispatcherTimer end = new System.Windows.Threading.DispatcherTimer();
             end.Interval = TimeSpan.FromSeconds(3);
-            end.Tick += delegate { end.Stop(); if (!warned && !alerting) { CloseGlow(); Window.Topmost = Settings.GetBool("topmost", false); } };
+            end.Tick += delegate { end.Stop(); if (!warned && !alerting) { CloseGlow(); CloseBanner(); Window.Topmost = Settings.GetBool("topmost", false); } };
             end.Start();
         });
 
@@ -291,7 +416,7 @@ public partial class TimerApp
             int index = i;
             Button b = new Button();
             b.Content = hotkeys.Failed[i] ? HotKeys.Pretty(hotkeys.Get(i)) + " (in use)" : HotKeys.Pretty(hotkeys.Get(i));
-            b.Width = 170;
+            b.Width = 160;
             b.Click += delegate
             {
                 if (capturing >= 0) ShowTab(4);
@@ -328,8 +453,26 @@ public partial class TimerApp
     void WindowTab()
     {
         Head("Look");
-        SliderRow("Transparency", "glass", 0, 0.65, 0.12, delegate(double v) { Find<UIElement>("Backdrop").Opacity = 1 - v; });
+        SliderRow("Transparency", "glass", 0, 0.65, 0, delegate(double v) { Find<UIElement>("Backdrop").Opacity = 1 - v; });
         Toggle("topmost", "Always on top", false, delegate { Window.Topmost = warned || Settings.GetBool("topmost", false); });
+        Label("Size");
+        UniformGrid sizes = new UniformGrid();
+        sizes.Rows = 1;
+        sizes.Margin = new Thickness(-3, 0, -3, 0);
+        string[] names = { "Small", "Normal", "Large", "Wide" };
+        double[,] wh = { { 340, 574 }, { 412, 700 }, { 520, 890 }, { 860, 550 } };
+        for (int i = 0; i < 4; i++)
+        {
+            int index = i;
+            Button b = new Button();
+            b.Content = names[i];
+            b.FontSize = 11.5;
+            b.Click += delegate { SetSize(wh[index, 0], wh[index, 1]); };
+            Parts["size" + i] = b;
+            sizes.Children.Add(b);
+        }
+        page.Children.Add(sizes);
+        Note("Or drag any edge or corner. Themes never change the size you pick.");
         Label("Animation");
         Choices("smooth", new[] { "Barely moves", "Balanced", "Smoothest" }, 1, SyncSpeed);
         Note("Balanced is easy on the battery. Nothing is drawn while the timer is hidden.");
@@ -417,16 +560,16 @@ public partial class TimerApp
     void AboutTab()
     {
         Image logo = new Image();
-        logo.Source = Picture(IconArt.PiecePng(104, 130, theme, 0.4, true));
+        logo.Source = Picture(IconArt.PiecePng(104, 130, piece, 0.4, true));
         logo.Width = 104;
         logo.Height = 130;
         page.Children.Add(logo);
-        Centered(Installer.AppName, 19, Brushes.White);
-        Centered("Version " + Version, 12.5, (Brush)Window.FindResource("Soft"));
+        Centered(Installer.AppName, 19, "Ink");
+        Centered("Version " + Version, 12.5, "Soft");
         Head("Credits");
         Label("Idea and direction: Benjavalanche");
         Label("Design and code: Claude Opus 5.6, by Anthropic");
-        Note("Made together in December 2026. The living ship is a fond nod to Moya from Farscape, and the bone theme to eXistenZ.");
+        Note("Made together in December 2026. The living ship is a fond nod to Moya from Farscape.");
 
         Head("Your timers");
         double count = Settings.GetNum("stats.count", 0), minutes = Settings.GetNum("stats.minutes", 0);
@@ -452,12 +595,12 @@ public partial class TimerApp
 
     // ---------- Building blocks ----------
 
-    TextBlock Say(string text, double size, Brush color, Thickness margin)
+    TextBlock Say(string text, double size, string color, Thickness margin)
     {
         TextBlock t = new TextBlock();
         t.Text = text;
         t.FontSize = size;
-        t.Foreground = color;
+        t.SetResourceReference(TextBlock.ForegroundProperty, color);
         t.Margin = margin;
         t.TextWrapping = TextWrapping.Wrap;
         page.Children.Add(t);
@@ -473,10 +616,10 @@ public partial class TimerApp
         page.Children.Add(t);
     }
 
-    void Label(string text) { Say(text, 13, Brushes.White, new Thickness(0, 4, 0, 2)); }
-    void Note(string text) { Say(text, 12, (Brush)Window.FindResource("Soft"), new Thickness(0, 1, 0, 6)); }
-    void Small(string text) { Say(text, 12, (Brush)Window.FindResource("Soft"), new Thickness(0, 1, 0, 3)); }
-    void Centered(string text, double size, Brush color) { Say(text, size, color, new Thickness(0, 2, 0, 0)).TextAlignment = TextAlignment.Center; }
+    void Label(string text) { Say(text, 13, "Ink", new Thickness(0, 4, 0, 2)); }
+    void Note(string text) { Say(text, 12, "Soft", new Thickness(0, 1, 0, 6)); }
+    void Small(string text) { Say(text, 12, "Soft", new Thickness(0, 1, 0, 3)); }
+    void Centered(string text, double size, string color) { Say(text, size, color, new Thickness(0, 2, 0, 0)).TextAlignment = TextAlignment.Center; }
 
     void Toggle(string key, string text, bool fallback, System.Action after)
     {
@@ -572,7 +715,7 @@ public partial class TimerApp
         s.Maximum = max;
         s.Value = Settings.GetNum(key, fallback);
         s.IsMoveToPointEnabled = true;
-        s.Width = 210;
+        s.Width = 200;
         s.ValueChanged += delegate { Settings.SetNum(key, s.Value); if (live != null) live(s.Value); };
         s.LostMouseCapture += delegate { Settings.Save(); };
         s.LostKeyboardFocus += delegate { Settings.Save(); };

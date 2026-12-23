@@ -19,7 +19,7 @@ public static class Pieces
             case Kind.Dynamite: DynamiteFixed(dc, t); break;
             case Kind.Liquid: LiquidFixed(dc, t); break;
             case Kind.Living: LivingFixed(dc, t); break;
-            case Kind.Bone: BoneFixed(dc, t); break;
+            default: if (t.Kind >= Kind.Win31 && t.Kind <= Kind.Win11) Eras.Fixed(dc, t); break;
         }
     }
 
@@ -35,7 +35,8 @@ public static class Pieces
             case Kind.Orbs: Orbs(dc, s); break;
             case Kind.Liquid: Liquid(dc, s); break;
             case Kind.Living: Living(dc, s); break;
-            case Kind.Bone: Bone(dc, s); break;
+            case Kind.Picture: Picture(dc, s); break;
+            default: Eras.Moving(dc, s); break;
         }
     }
 
@@ -514,106 +515,19 @@ public static class Pieces
         if (s.Boom >= 0) Art.Glow(dc, 100, 118, 40 + 90 * s.Boom, inside, 1 - s.Boom);
     }
 
-    // ---------- Bone and sinew: a breathing pod in a jaw that loses its teeth ----------
-
-    const int Teeth = 24;
-
-    static void BoneFixed(DrawingContext dc, Theme t)
+    // A custom theme's own picture. What's left of the time stays bright.
+    static void Picture(DrawingContext dc, Scene s)
     {
-        Color flesh = Color.FromRgb(168, 84, 76), deep = Color.FromRgb(84, 30, 32);
-        dc.DrawEllipse(null, Art.Line(Art.Dark(deep, 0.3), 25), Art.P(100, 120), 80, 100);
-        dc.DrawEllipse(null, new Pen(Art.Ramp(65, Art.Light(flesh, 0.3), flesh, deep, flesh), 20), Art.P(100, 120), 80, 100);
-        for (int i = 0; i < 70; i++) // sinew over the gum
-        {
-            double a = i * Math.PI * 2 / 70, j = 0.05 * Math.Sin(i * 5.1);
-            dc.DrawLine(Art.Line(Art.Alpha(i % 3 == 0 ? Art.Light(flesh, 0.55) : deep, 0.4), 1), Art.P(100 + 72 * Math.Cos(a), 120 + 92 * Math.Sin(a)), Art.P(100 + 89 * Math.Cos(a + j), 120 + 109 * Math.Sin(a + j)));
-        }
-        Brush bone = Art.Ramp(30, Art.Light(t.Sand, 0.5), t.Sand, t.SandDark);
-        Pen edge = Art.Line(t.FrameDark, 1);
-        foreach (int side in new[] { -1, 1 })
-            foreach (double y in new[] { 78.0, 164 }) // struts holding the pod
-            {
-                double x1 = 100 + side * 30, x2 = 100 + side * 60, y2 = y + (y < 120 ? -12 : 12);
-                dc.DrawLine(Art.Line(t.FrameDark, 8), Art.P(x1, y), Art.P(x2, y2));
-                dc.DrawLine(Art.Line(t.Sand, 6), Art.P(x1, y), Art.P(x2, y2));
-                foreach (double k in new[] { -3.4, 3.4 })
-                {
-                    dc.DrawEllipse(bone, edge, Art.P(x1, y + k), 4.6, 4.6);
-                    dc.DrawEllipse(bone, edge, Art.P(x2, y2 + k), 4.6, 4.6);
-                }
-            }
-    }
-
-    static void Tooth(DrawingContext dc, Theme t, double angle, double inward, double tilt, double alpha)
-    {
-        double x = 100 + 72 * Math.Cos(angle), y = 120 + 92 * Math.Sin(angle);
-        double facing = Math.Atan2(120 - y, 100 - x) * 180 / Math.PI - 90 + tilt;
-        dc.PushOpacity(alpha);
-        dc.PushTransform(new TranslateTransform(x + (100 - x) * inward, y + (120 - y) * inward));
-        dc.PushTransform(new RotateTransform(facing));
-        dc.DrawGeometry(Art.Ramp(90, t.SandDark, t.Sand, Art.Light(t.Sand, 0.7)), Art.Line(Art.Dark(t.SandDark, 0.45), 0.9), toothShape);
-        dc.DrawLine(Art.Line(Art.Alpha(Colors.White, 0.7), 1.3), Art.P(-2.6, 4), Art.P(-2.2, 12));
+        ImageSource p = s.Theme.Picture;
+        double k = Math.Min(190 / p.Width, 235 / p.Height), w = p.Width * k, h = p.Height * k, gone = s.Active ? h * s.Progress : 0;
+        Rect r = new Rect(100 - w / 2, 125 - h / 2, w, h);
+        dc.PushOpacity(s.Boom >= 0 ? s.Boom * 0.75 + 0.25 : 0.25);
+        dc.DrawImage(p, r);
         dc.Pop();
+        if (s.Boom >= 0 || h - gone < 0.5) return;
+        dc.PushClip(new RectangleGeometry(new Rect(r.X, r.Y + gone, w, h - gone)));
+        dc.DrawImage(p, r);
         dc.Pop();
-        dc.Pop();
-    }
-
-    static readonly Geometry toothShape = Art.Path("M-6,-4 C-8,4 -7,14 -4,17 C-2,19 -1,16 0,16.5 C1,16 2,19 4,17 C7,14 8,4 6,-4 C3,-7 -3,-7 -6,-4 Z");
-
-    static void Bone(DrawingContext dc, Scene s)
-    {
-        Theme t = s.Theme;
-        Color flesh = s.Alarm ? Color.FromRgb(214, 82, 70) : Color.FromRgb(206, 132, 112), deep = Color.FromRgb(118, 46, 46);
-        double left = Teeth * (1 - s.Progress);
-        for (int i = 0; i < Teeth; i++)
-        {
-            double angle = -Math.PI / 2 - i * Math.PI * 2 / Teeth, share = left - (Teeth - 1 - i);
-            if (share <= 0) // empty socket
-            {
-                dc.DrawEllipse(Art.Solid(Color.FromRgb(58, 14, 18)), null, Art.P(100 + 73 * Math.Cos(angle), 120 + 93 * Math.Sin(angle)), 4, 4);
-                continue;
-            }
-            bool loose = share < 1 && s.Active;
-            double slide = loose && share < 0.15 ? (0.15 - share) / 0.15 : 0;
-            Tooth(dc, t, angle, 0.45 * slide, loose && s.Flowing ? 7 * Math.Sin(s.Phase * 6) : 0, 1 - slide);
-        }
-        // The cord
-        List<Point> cord = new List<Point>();
-        for (int i = 0; i <= 8; i++) cord.Add(Art.P(100 + 11 * Math.Sin(i * 0.9 + s.Phase * 0.9) * Math.Min(1, i / 3.0), 158 + i * 11));
-        Geometry line = Art.Shape(false, true, cord);
-        dc.DrawGeometry(null, Art.Line(deep, 11), line);
-        dc.DrawGeometry(null, Art.Line(flesh, 8), line);
-        Pen rings = new Pen(Art.Solid(Art.Alpha(deep, 0.65)), 8);
-        rings.DashStyle = new DashStyle(new[] { 0.18, 0.55 }, s.Flowing ? -s.Phase * 1.2 : 0);
-        dc.DrawGeometry(null, rings, line);
-
-        // The breathing pod
-        double breath = 1 + (s.Alarm ? 0.06 * Math.Sin(s.Phase * 9) : 0.03 * Math.Sin(s.Phase * 1.7));
-        if (s.Boom >= 0) breath *= 1 + 0.25 * Math.Sin(Math.PI * s.Boom);
-        breath *= 0.8 + 0.2 * s.Intro;
-        List<Point> pod = new List<Point>();
-        for (int i = 0; i < 24; i++)
-        {
-            double a = i * Math.PI / 12, r = breath * (1 + 0.07 * Math.Sin(2 * a + 0.8) + 0.05 * Math.Sin(3 * a - 0.5) + 0.012 * Math.Sin(5 * a + s.Phase * 2));
-            pod.Add(Art.P(100 + 38 * r * Math.Cos(a), 120 + 46 * r * Math.Sin(a)));
-        }
-        Geometry skin = Art.Shape(true, true, pod);
-        dc.DrawGeometry(Art.Radial(0.36, 0.26, Art.Light(flesh, 0.55), flesh, Art.Mix(flesh, deep, 0.55), deep), Art.Line(Art.Dark(deep, 0.35), 1.6), skin);
-        dc.PushClip(skin);
-        for (int v = 0; v < 7; v++)
-        {
-            List<Point> vein = new List<Point>();
-            for (int k = 0; k < 6; k++) vein.Add(Art.P(66 + v * 11 + 9 * Art.Noise(v * 7 + k), 74 + k * 19));
-            dc.DrawGeometry(null, Art.Line(Art.Alpha(v % 2 == 0 ? Color.FromRgb(120, 40, 60) : Color.FromRgb(90, 60, 100), 0.32), 1.1 + Art.Noise(v)), Art.Shape(false, true, vein));
-        }
-        dc.Pop();
-        for (int i = 0; i < 6; i++) // vertebrae pushing up under the skin
-        {
-            double y = 92 + i * 11, w = 7 + 2.6 * Math.Sin(i * 0.63), lift = 0.7 * Math.Sin(s.Phase * 1.7 - i * 0.5);
-            dc.DrawGeometry(Art.Ramp(90, Art.Light(t.Sand, 0.6), t.Sand, t.SandDark), Art.Line(Art.Alpha(deep, 0.9), 1),
-                Art.Shape(true, true, new[] { Art.P(100, y - 4 + lift), Art.P(100 + w, y - 5 + lift), Art.P(100 + w + 4, y + lift), Art.P(100 + w - 2, y + 4 + lift), Art.P(100, y + 3 + lift), Art.P(100 - w + 2, y + 4 + lift), Art.P(100 - w - 4, y + lift), Art.P(100 - w, y - 5 + lift) }));
-        }
-        dc.DrawEllipse(Art.Radial(0.5, 0.5, Art.Alpha(Colors.White, 0.5), Art.Alpha(Colors.White, 0)), null, Art.P(82, 92), 9, 13);
     }
 
     public static void Text(DrawingContext dc, string text, string font, double size, Color color, double cx, double cy, bool bold)

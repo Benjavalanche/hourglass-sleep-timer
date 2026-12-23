@@ -221,6 +221,48 @@ public static class IconArt
         return Render(width, height, delegate(DrawingContext dc) { Timepiece.Paint(dc, s, width, height, glow); });
     }
 
+    // A small sketch of a window style, for the theme picker.
+    public static byte[] WindowPng(int w, int h, Theme t)
+    {
+        return Render(w, h, delegate(DrawingContext dc)
+        {
+            double k = w / 80.0, tall = h / k;
+            dc.PushTransform(new ScaleTransform(k, k));
+            double r = Math.Min(9, t.Corner * 0.3), pill = Math.Min(4, t.Pill * 0.35), bar = t.Menu ? 9 : 12;
+            Rect all = new Rect(1, 1, 78, tall - 2);
+            RectangleGeometry shape = new RectangleGeometry(all, r, r);
+            dc.PushClip(shape);
+            dc.DrawRectangle(Art.Ramp(70, t.Top, t.Bottom), null, all);
+            dc.DrawRectangle(t.Texture(), null, all);
+            dc.DrawRectangle(t.Title, null, new Rect(1, 1, 78, bar));
+            Pieces.Text(dc, "Timer", t.Font, 6, t.TitleInk, 13, 1 + bar / 2, false);
+            for (int i = 0; i < 2; i++)
+            {
+                Rect b = new Rect(62 + i * 7.5, 1 + (bar - 5.5) / 2, 6, 5.5);
+                bool red = i == 1 && t.RedClose;
+                if (t.Menu || red) dc.DrawRectangle(red ? Art.Solid(Color.FromRgb(212, 67, 43)) : t.Bevel ? Art.Solid(t.Fill) : Art.Solid(t.Accent), new Pen(Brushes.White, 0.4), b);
+                Pen ink = new Pen(t.Menu && t.Bevel ? Brushes.Black : red ? Brushes.White : Art.Solid(t.TitleInk), 0.7);
+                if (i == 0) dc.DrawLine(ink, Art.P(b.X + 1.5, b.Y + 4), Art.P(b.X + 4.5, b.Y + 4));
+                else { dc.DrawLine(ink, Art.P(b.X + 1.7, b.Y + 1.5), Art.P(b.X + 4.3, b.Y + 4)); dc.DrawLine(ink, Art.P(b.X + 4.3, b.Y + 1.5), Art.P(b.X + 1.7, b.Y + 4)); }
+            }
+            Pieces.Text(dc, "8:00", t.Font, 17, t.Ink, 40, 24, false);
+            for (int i = 0; i < 4; i++)
+            {
+                bool main = i == 3;
+                Rect b = main ? new Rect(7, 47, 66, 9) : new Rect(7 + i * 22.7, 35, 20.6, 9);
+                Brush fill = main ? t.Primary ?? Art.Ramp(20, t.Accent, t.Accent2) : i == 0 && !(t.Bevel && t.Era) ? Art.Solid(t.Accent) : Art.Solid(t.Fill);
+                dc.DrawRoundedRectangle(fill, new Pen(Art.Solid(t.Rule), 0.7), b, pill, pill);
+                if (!t.Bevel) continue;
+                dc.DrawLine(new Pen(Brushes.White, 1), b.TopLeft, b.TopRight);
+                dc.DrawLine(new Pen(Brushes.White, 1), b.TopLeft, b.BottomLeft);
+                dc.DrawLine(new Pen(Brushes.Black, 0.8), b.BottomLeft, b.BottomRight);
+                dc.DrawLine(new Pen(Brushes.Black, 0.8), b.TopRight, b.BottomRight);
+            }
+            dc.Pop();
+            dc.DrawRoundedRectangle(null, new Pen(Art.Solid(t.Rim ?? t.Frame), Math.Max(0.8, t.Edge * 0.6)), all, r, r);
+        });
+    }
+
     // Short label for the notification area: days, hours, minutes, then seconds.
     public static string Label(TimeSpan left)
     {

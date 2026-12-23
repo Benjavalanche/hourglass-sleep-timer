@@ -24,6 +24,8 @@ public partial class TimerApp
     DateTime lastTick = DateTime.UtcNow, firedAt, alertUntil, nextRing;
     TimeSpan length;
     bool warned, alerting, exiting, loading = true;
+    DateTime waitingSince;
+    public readonly UploadMeter Upload = new UploadMeter();
     string waiting; // why the action is being held back, or null
     string message;
 
@@ -36,9 +38,21 @@ public partial class TimerApp
         BusySeconds = busy.Sample;
         using (Stream s = typeof(TimerApp).Assembly.GetManifestResourceStream("Main.xaml"))
             Window = (Window)System.Windows.Markup.XamlReader.Load(s);
+        if (Settings.GetInt("format", 3, 0, 99) < 4) // 3.0's bone theme and sound are gone
+        {
+            if (Settings.GetInt("theme", 0, 0, 99) == 12) Settings.SetNum("theme", 0);
+            if (Settings.GetInt("sound.kind", 0, 0, 99) == 9) Settings.SetNum("sound.kind", 0);
+        }
+        if (Settings.GetInt("format", 3, 0, 99) < 5) // 5.0 dropped the PIN, Steam check and reminders
+        {
+            foreach (string old in new[] { "pin", "steamwait", "remind", "remind.sound" }) Settings.Remove(old);
+            if (Settings.GetInt("tab", 0, 0, 99) == 8) Settings.SetNum("tab", 0);
+            Settings.SetNum("format", 5);
+        }
+        Theme.Refresh(true);
         BuildMain();
         BuildTray();
-        ApplyTheme(Settings.GetInt("theme", 0, 0, Theme.All.Length - 1));
+        ApplyTheme();
         loading = false;
 
         if (Settings.RestoreCountdown(Timer)) { length = Timer.Total; TimerChanged(); }
@@ -51,6 +65,8 @@ public partial class TimerApp
     }
 
     int Action { get { return Settings.GetInt("action", 0, 0, Power.Names.Length - 1); } }
+    double UploadLimit { get { return Math.Max(0.1, Settings.GetNum("up.limit", 3)); } } // megabits a second
+    double UploadCalm { get { return Math.Max(10, Settings.GetNum("up.calm", 300)); } }  // seconds
     int WarnSeconds { get { return Settings.GetInt("warn", 60, 0, 86400); } }
     int SmallStep { get { return Settings.GetInt("step.small", 5, 1, 1440 * 365); } }
     int BigStep { get { return Settings.GetInt("step.big", 30, 1, 1440 * 365); } }
@@ -128,6 +144,7 @@ public partial class TimerApp
     {
         warned = false;
         waiting = null;
+        waitingSince = DateTime.MinValue;
         busy.Reset();
         Window.Topmost = Settings.GetBool("topmost", false);
         CloseGlow();
@@ -146,19 +163,26 @@ public partial class TimerApp
             double left = Timer.Remaining.TotalSeconds;
             bool waitBusy = Settings.GetBool("busywait", false);
             double quiet = waitBusy && left < 75 ? BusySeconds(now) : 0;
+            double calm = UploadCalm, sending = 0; // seconds of low upload still needed
+            if (!Settings.GetBool("upwait", false)) { }
+            else if (left < calm + 30) sending = Math.Max(0, calm - Upload.QuietFor(now, UploadLimit));
+            else Upload.Reset();
             if (left <= 0)
             {
                 // Already slept past the deadline: don't go straight back to sleep.
                 if (wasAsleep) { Fader.Restore(); Stop("Time ran out while the PC was asleep"); return; }
                 waiting = Settings.GetBool("idlewait", false) && IdleSeconds() < IdleNeeded ? "Time's up. Waiting until you've been away 5 minutes"
+                    : sending > 0 ? "Time's up. Waiting for streaming to stop\nUploading " + Upload.Mbps.ToString("0.0") + " Mbps, needs " + Durations.Short(TimeSpan.FromSeconds(Math.Ceiling(sending))) + " of quiet"
                     : quiet > 0 ? "Time's up. Waiting for the PC to finish working" : null;
-                if (waiting == null) { Fire(); return; }
+                if (waitingSince == DateTime.MinValue) waitingSince = now;
+                double limit = Settings.GetNum("waitmax", 0);
+                if (waiting == null || limit > 0 && (now - waitingSince).TotalSeconds >= limit) { Fire(); return; }
                 Fader.Restore();
             }
             else
             {
                 if (!warned && left <= WarnSeconds) Warn();
-                if (left <= 60 && Action < Power.Alert && Settings.GetBool("fade", false)) Fader.Fade(left / 60);
+                if (left <= 60 && sending == 0 && Action < Power.Alert && Settings.GetBool("fade", false)) Fader.Fade(left / 60);
             }
         }
         UpdateView();
@@ -166,15 +190,21 @@ public partial class TimerApp
 
     void CheckBedtime(DateTime now)
     {
-        DateTime clock;
         if (!Settings.GetBool("bedtime", false)) return;
-        if (!TryClock(Settings.Get("bedtime.at", "23:30"), out clock)) return;
-        DateTime next = Countdown.NextLocal(now, clock.Hour, clock.Minute);
-        string days = Settings.Get("bedtime.days", "1111111"), stamp = next.ToString("yyyyMMddHHmm", CultureInfo.InvariantCulture);
-        if (days.Length == 7 && days[(int)next.DayOfWeek] == '0') return;
-        if ((next - now).TotalMinutes > 15 || Settings.Get("bedtime.last", "") == stamp) return;
-        Settings.Set("bedtime.last", stamp);
-        Start(next.ToUniversalTime() - now.ToUniversalTime());
+        string days = Settings.Get("bedtime.days", "1111111");
+        for (int ahead = 0; ahead < 2; ahead++) // today's bedtime, or tomorrow's if it's just after midnight
+        {
+            DateTime day = now.Date.AddDays(ahead), clock;
+            bool late = Settings.GetBool("bedtime.weekend", false) && (day.DayOfWeek == DayOfWeek.Friday || day.DayOfWeek == DayOfWeek.Saturday);
+            if (!TryClock(late ? Settings.Get("bedtime.late", "23:59") : Settings.Get("bedtime.at", "23:30"), out clock)) continue;
+            DateTime next = day.AddHours(clock.Hour).AddMinutes(clock.Minute);
+            string stamp = next.ToString("yyyyMMddHHmm", CultureInfo.InvariantCulture);
+            if (next <= now || (next - now).TotalMinutes > 15 || Settings.Get("bedtime.last", "") == stamp) continue;
+            if (days.Length == 7 && days[(int)next.DayOfWeek] == '0') continue;
+            Settings.Set("bedtime.last", stamp);
+            Start(next.ToUniversalTime() - now.ToUniversalTime());
+            return;
+        }
     }
 
     void Warn()
@@ -187,7 +217,7 @@ public partial class TimerApp
     public void PlaySound()
     {
         Sound.Play(Settings.GetInt("sound.kind", Settings.GetBool("sound", true) ? 0 : 12, 0, Sound.Names.Length - 1),
-            theme.Sound, Settings.GetNum("sound.volume", 0.7), Settings.Get("sound.file", ""));
+            piece.Sound, Settings.GetNum("sound.volume", 0.7), Settings.Get("sound.file", ""));
     }
 
     void Fire()
@@ -265,6 +295,7 @@ public partial class TimerApp
         hotkeys.Unregister();
         Taskbar.Release();
         CloseGlow();
+        CloseBanner();
         if (bar != null) bar.Close();
         if (Mini != null) Mini.Close();
         DisposeTray();

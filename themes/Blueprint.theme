@@ -1,0 +1,20 @@
+# Blueprint: white lines on drafting paper
+name            = Blueprint
+top             = #1B4F8F
+bottom          = #123A6B
+text            = #EAF4FF
+accent          = #FFD166
+accent 2        = #FF8F5A
+buttons         = #14FFFFFF
+lines           = #8CBFE0FF
+boxes           = #30000000
+font            = Consolas
+corners         = 0
+button corners  = 0
+border          = 2
+border color    = #BFE0FF
+timepiece       = hourglass
+sand            = #EAF4FF
+sand shade      = #8FBCE8
+frame           = #BFE0FF
+frame shade     = #5E8FC4

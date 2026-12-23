@@ -171,7 +171,6 @@ public partial class TimerApp
         Mini.Top = top;
 
         miniTime = new TextBlock();
-        miniTime.Foreground = Brushes.White;
         miniTime.FontSize = 17;
         Border tag = new Border();
         tag.BorderThickness = new Thickness(1);
@@ -211,11 +210,12 @@ public partial class TimerApp
     {
         if (miniTime != null)
         {
-            miniGlass.Scene.Theme = theme;
+            miniGlass.Scene.Theme = piece;
             Border tag = (Border)miniTime.Parent;
             tag.Background = Art.Solid(Art.Alpha(theme.Bottom, 0.82));
             tag.BorderBrush = Art.Solid(theme.Frame);
             tag.CornerRadius = new CornerRadius(theme.Pill);
+            miniTime.Foreground = Art.Solid(theme.Ink);
             miniTime.FontFamily = new FontFamily(theme.Font);
         }
         if (bar != null) ((Border)((Grid)bar.Content).Children[0]).Background = Art.Ramp(0, theme.Accent, theme.Accent2);
@@ -315,6 +315,69 @@ public partial class TimerApp
         glowWindow = null;
     }
 
+    // ---------- Banner ----------
+
+    public Window Banner;
+    System.Windows.Threading.DispatcherTimer bannerEnd;
+
+    // A large message across the top of the main screen, so it's also seen on a screen the PC is streaming to.
+    public void ShowBanner(string text)
+    {
+        CloseBanner();
+        TextBlock big = new TextBlock();
+        big.Text = text;
+        big.FontSize = 30;
+        big.Foreground = Art.Solid(theme.Ink);
+        StackPanel words = new StackPanel();
+        words.VerticalAlignment = VerticalAlignment.Center;
+        words.Margin = new Thickness(14, 0, 22, 0);
+        words.Children.Add(big);
+        string note = Settings.Get("note", "");
+        if (note != "" && note != text)
+        {
+            TextBlock small = new TextBlock();
+            small.Text = note;
+            small.FontSize = 17;
+            small.Foreground = Art.Solid(Art.Alpha(theme.Ink, 0.8));
+            words.Children.Add(small);
+        }
+        Image pic = new Image();
+        pic.Source = Picture(IconArt.PiecePng(136, 170, piece, 0.6, false));
+        pic.Width = 68;
+        pic.Height = 85;
+        DockPanel row = new DockPanel();
+        row.Children.Add(pic);
+        row.Children.Add(words);
+        Border card = new Border();
+        card.Background = Art.Ramp(70, theme.Top, theme.Bottom);
+        card.BorderBrush = Art.Solid(theme.Frame);
+        card.BorderThickness = new Thickness(Math.Max(1.5, theme.Edge));
+        card.CornerRadius = new CornerRadius(Math.Min(24, theme.Corner));
+        card.Padding = new Thickness(12, 4, 4, 4);
+        card.Child = row;
+        Viewbox fit = new Viewbox();
+        fit.Child = card;
+        System.Drawing.Rectangle s = Forms.Screen.PrimaryScreen.Bounds;
+        int w = s.Width / 2, h = s.Height / 8;
+        Banner = Overlay(fit, new System.Drawing.Rectangle(s.Left + (s.Width - w) / 2, s.Top + s.Height / 40, w, h));
+        Banner.FontFamily = new FontFamily(theme.Font);
+        if (bannerEnd == null)
+        {
+            bannerEnd = new System.Windows.Threading.DispatcherTimer();
+            bannerEnd.Interval = TimeSpan.FromSeconds(9);
+            bannerEnd.Tick += delegate { CloseBanner(); };
+        }
+        bannerEnd.Start();
+    }
+
+    void CloseBanner()
+    {
+        if (bannerEnd != null) bannerEnd.Stop();
+        if (Banner == null) return;
+        Banner.Close();
+        Banner = null;
+    }
+
     // ---------- Telling you time is nearly up ----------
 
     void Announce(string text)
@@ -327,6 +390,7 @@ public partial class TimerApp
         }
         if (Settings.GetBool("notify.balloon", false)) Tray.ShowBalloonTip(8000, text, note == "" || note == text ? "Click the timer to add time or cancel." : note, Forms.ToolTipIcon.None);
         if (Settings.GetBool("notify.glow", false)) OpenGlow();
+        if (Settings.GetBool("notify.banner", false)) ShowBanner(text);
         if (Settings.GetBool("notify.flash", false))
         {
             if (!Window.IsVisible) { Window.WindowState = WindowState.Minimized; Window.Show(); }
@@ -417,7 +481,7 @@ public partial class TimerApp
         if (key == trayKey) return;
         trayKey = key;
         int size = Math.Max(16, Forms.SystemInformation.SmallIconSize.Width);
-        byte[] png = Timer.Active ? IconArt.TimerPng(size, theme, label, Timer.Progress, warned, Timer.Paused) : IconArt.PiecePng(size, size, theme, 0.3, false);
+        byte[] png = Timer.Active ? IconArt.TimerPng(size, piece, label, Timer.Progress, warned, Timer.Paused) : IconArt.PiecePng(size, size, piece, 0.3, false);
         using (MemoryStream ms = new MemoryStream(png))
         using (System.Drawing.Bitmap bmp = new System.Drawing.Bitmap(ms))
         {

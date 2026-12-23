@@ -25,6 +25,8 @@ public class Timepiece : FrameworkElement
     // Drawings that never change are recorded once per theme and reused.
     static readonly Dictionary<Theme, Drawing> fixedParts = new Dictionary<Theme, Drawing>();
 
+    public static void Forget(Theme t) { fixedParts.Remove(t); }
+
     public Timepiece() { Scene.Theme = Theme.All[0]; }
 
     public bool Transition { get { return intro >= 0 || boom >= 0; } }
@@ -58,6 +60,7 @@ public class Timepiece : FrameworkElement
             Color c = s.Alarm ? Color.FromRgb(255, 80, 60) : s.Theme.Accent;
             double a = s.Alarm ? 0.45 + 0.3 * Math.Sin(s.Phase * 5) : 0.24;
             if (s.Boom >= 0) a = 0.9 * (1 - s.Boom);
+            if (s.Theme.Kind >= Kind.Win31) a *= s.Alarm ? 0.7 : 0;
             Art.Glow(dc, 100, 125, 128, c, a);
         }
         Drawing back;

@@ -70,7 +70,7 @@ public static class Durations
 public static class Sound
 {
     public static readonly string[] Names = { "Match theme", "Glass bell", "Gong", "Church bell", "Alarm beeps", "Fuse and boom",
-        "Space chord", "Metal drops", "Heartbeat", "Bone rattle", "Windows sound", "My own file", "Silent" };
+        "Space chord", "Metal drops", "Heartbeat", "PC speaker", "Windows sound", "My own file", "Silent", "Startup chime" };
     const int Rate = 22050;
     static System.Media.SoundPlayer player;
     static MediaPlayer file;
@@ -138,11 +138,15 @@ public static class Sound
                         v += Thump(t - k * 0.95) + 0.7 * Thump(t - k * 0.95 - 0.24);
                     v += 0.10 * Math.Sin(2 * Math.PI * (180 + 30 * Math.Sin(9 * t)) * t) * Math.Sin(Math.PI * t / length);
                     break;
-                default:
-                    for (int k = 0; k < 9; k++)
+                case 9: // two square-wave beeps, as if from inside the case
+                    v = t < 0.22 || t > 0.32 && t < 0.54 || t > 0.64 && t < 1.05 ? 0.5 * Math.Sign(Math.Sin(2 * Math.PI * (t < 0.6 ? 880 : 1175) * t)) : 0;
+                    break;
+                default: // a warm chord that opens note by note
+                    double[] notes = { 311.1, 466.2, 622.3, 784, 932.3 };
+                    for (int k = 0; k < 5; k++)
                     {
-                        double u = t - k * 0.17 - 0.05 * Math.Sin(k * 7);
-                        if (u > 0) v += 0.8 * Math.Sin(2 * Math.PI * (640 + 170 * Math.Sin(k * 5)) * u) * Math.Exp(-u * 55);
+                        double u = t - k * 0.16;
+                        if (u > 0) v += 0.42 * (Math.Sin(2 * Math.PI * notes[k] * u) + 0.3 * Math.Sin(4 * Math.PI * notes[k] * u)) * Math.Exp(-u * 1.7) * Math.Min(1, u * 60);
                     }
                     break;
             }
@@ -321,6 +325,51 @@ public class BusyMeter
     }
 
     [DllImport("kernel32.dll")] static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
+}
+
+// Tells whether the PC is sending a steady stream, such as a game or video going to another screen.
+public class UploadMeter
+{
+    public Func<Dictionary<string, long>> Read = ReadAdapters; // bytes sent so far, by network adapter
+    public double Mbps;                                        // the latest reading
+    Dictionary<string, long> before;
+    DateTime last = DateTime.MinValue, quietSince;
+    int loud;
+
+    public void Reset() { before = null; last = DateTime.MinValue; loud = 0; Mbps = 0; }
+
+    // Seconds the upload has stayed under the limit. A single short burst is ignored.
+    public double QuietFor(DateTime now, double limit)
+    {
+        double gap = (now - last).TotalSeconds;
+        if (before == null || gap > 60 || gap < 0) { before = Read(); last = quietSince = now; loud = 0; return 0; }
+        if (gap < 4) return (now - quietSince).TotalSeconds;
+        Dictionary<string, long> after = Read();
+        long most = 0; // the busiest adapter, since a VPN repeats what the real one sends
+        foreach (KeyValuePair<string, long> a in after)
+        {
+            long old;
+            if (before.TryGetValue(a.Key, out old)) most = Math.Max(most, a.Value - old);
+        }
+        Mbps = most * 8 / gap / 1e6;
+        loud = Mbps >= limit ? loud + 1 : 0;
+        if (loud >= 2) quietSince = now;
+        before = after;
+        last = now;
+        return (now - quietSince).TotalSeconds;
+    }
+
+    static Dictionary<string, long> ReadAdapters()
+    {
+        Dictionary<string, long> d = new Dictionary<string, long>();
+        try
+        {
+            foreach (NetworkInterface n in NetworkInterface.GetAllNetworkInterfaces())
+                if (n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback) d[n.Id] = n.GetIPStatistics().BytesSent;
+        }
+        catch (NetworkInformationException) { }
+        return d;
+    }
 }
 
 public static class History

@@ -4,15 +4,28 @@ using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Media;
 
-public enum Kind { Hourglass, Sundial, Candle, Alarm, Dynamite, Orbs, Liquid, Living, Bone }
+public enum Kind { Hourglass, Sundial, Candle, Alarm, Dynamite, Orbs, Liquid, Living, Win31, Win95, WinXP, WinVista, Win7, Win10, Win11, Picture }
 
-public class Theme
+public partial class Theme
 {
     public string Name, Font, StartText, Ready;
     public Kind Kind;
     public int Sound;                 // index into Sound.Names
     public double Corner, Pill, Edge; // window corners, button corners, border thickness
     public Color Top, Bottom, Accent, Accent2, Sand, SandDark, Frame, FrameDark;
+
+    // Interface colors. The defaults suit a dark see-through window.
+    public Color Ink = Colors.White, Fill = Color.FromArgb(30, 255, 255, 255), Rule = Color.FromArgb(48, 255, 255, 255);
+    public Color Field = Color.FromArgb(56, 0, 0, 0), FieldInk = Colors.White, TitleInk = Colors.White, PrimaryInk = Colors.White;
+    public Brush Title = Brushes.Transparent, Primary;
+    public bool Bevel, Gloss, RedClose;
+    public bool Light { get { return Ink.R < 128; } }
+    public Color? Rim;                // border color, when it isn't the frame's
+    public bool IsCustom;
+    // A Windows style, which draws its own kind of controls. Custom themes only borrow the timepieces.
+    public bool Era { get { return !IsCustom && Kind >= Kind.Win31; } }
+    public bool Menu { get { return !IsCustom && Kind >= Kind.Win31 && Kind <= Kind.WinXP; } } // small title bar with a menu under it
+    public bool ClassicChecks { get { return Bevel || !IsCustom && Kind >= Kind.Win31 && Kind <= Kind.Win7; } }
 
     static Color C(string hex) { return (Color)ColorConverter.ConvertFromString("#" + hex); }
 
@@ -32,6 +45,24 @@ public class Theme
         return Make(Kind.Hourglass, name, colors, "Segoe UI", 24, 11, 1, 1, "Turn the glass", "Pick a time to turn the glass");
     }
 
+    // extra: ink, button fill, lines and text boxes. title: the title bar, top to bottom.
+    static Theme Pc(Kind kind, string name, string colors, string font, double corner, double pill, double edge, int sound, string extra, string title)
+    {
+        Theme t = Make(kind, name, colors, font, corner, pill, edge, sound, "Start", "Pick a time, then press Start");
+        string[] e = extra.Split(' '), b = title.Split(' ');
+        t.Ink = C(e[0]); t.Fill = C(e[1]); t.Rule = C(e[2]); t.Field = C(e[3]);
+        t.FieldInk = t.Light ? Colors.Black : Colors.White;
+        t.TitleInk = kind == Kind.Win7 || kind == Kind.Win11 ? t.Ink : Colors.White;
+        Color[] c = new Color[Math.Max(2, b.Length)];
+        for (int i = 0; i < c.Length; i++) c[i] = C(b[Math.Min(i, b.Length - 1)]);
+        t.Title = Art.Ramp(kind == Kind.Win95 ? 0 : 90, c);
+        t.Bevel = kind == Kind.Win31 || kind == Kind.Win95;
+        t.Gloss = kind == Kind.WinXP || kind == Kind.WinVista || kind == Kind.Win7;
+        t.RedClose = t.Gloss;
+        if (kind <= Kind.Win7) { t.Primary = Art.Solid(t.Fill); t.PrimaryInk = t.Ink; }
+        return t;
+    }
+
     // The order matters: settings store the position.
     public static readonly Theme[] All =
     {
@@ -47,7 +78,14 @@ public class Theme
         Make(Kind.Orbs, "Glowing orbs", "14204A 05060F 5CF2FF A05CFF D8FBFF 3A7BFF 7FA8FF 1A2A5C", "Segoe UI Light", 34, 16, 1, 6, "Charge the orbs", "Pick a time to charge the orbs"),
         Make(Kind.Liquid, "Liquid metal", "3A424D 0D1014 9FD8F0 5C7E99 F4F8FC 5B6B7A C5D0DA 3C4650", "Bahnschrift", 30, 16, 1.5, 7, "Pour the metal", "Pick a time to melt the metal"),
         Make(Kind.Living, "Living ship", "3B2418 0C1214 F5A742 2FA79A FFD88A A65A22 A9743F 3A1F12", "Candara", 40, 14, 2.5, 8, "Wake the ship", "Pick a time to wake the ship"),
-        Make(Kind.Bone, "Bone and sinew", "5A2B2A 1A0D0D E0A58C A33B37 F0E4C8 B09A72 D8C8A4 6A4A38", "Constantia", 28, 15, 3, 9, "Plug in", "Pick a time to plug in"),
+        Pc(Kind.Win31, "Windows 3.1", "C0C0C0 C0C0C0 000080 008080 FFFFFF 808080 E0E0E0 606060", "Microsoft Sans Serif", 0, 0, 3, 9, "000000 C0C0C0 60000000 FFFFFF", "000080"),
+        Pc(Kind.Win95, "Windows 95", "C0C0C0 C0C0C0 000080 1084D0 FFFFFF 808080 E8E8E8 505050", "Microsoft Sans Serif", 0, 0, 2, 9, "000000 C0C0C0 60000000 FFFFFF", "000080 1084D0"),
+        Pc(Kind.WinXP, "Windows XP", "ECE9D8 ECE9D8 1C5FE0 0B45B8 FFFFFF 7A96DF 2B71F0 0A3FB8", "Tahoma", 9, 3, 3, 13, "14213D F4F3EE 90003C74 FFFFFF", "4F93FF 0A5BE8 0848C8"),
+        Pc(Kind.WinVista, "Windows Vista", "1D4A4C 04090C 3FB8C8 2A9455 D8FBFF 1E6E74 9FC7CC 1A2E31", "Segoe UI", 9, 4, 1.5, 13, "FFFFFF 38FFFFFF 60FFFFFF 70000000", "66808A8C 66101618 66303A3C"),
+        Pc(Kind.Win7, "Windows 7", "E4F0FB A6C6E4 1E7FCB 2C9ED8 FFFFFF 7FB2DD FFFFFF 5C86AE", "Segoe UI", 8, 3, 1.5, 13, "14304F F6FAFE 805C86AE FFFFFF", "80FFFFFF 30FFFFFF 58FFFFFF"),
+        Pc(Kind.Win10, "Windows 10", "262626 1B1B1B 0078D7 0063B1 FFFFFF 4CC2FF 0078D7 0078D7", "Segoe UI", 0, 0, 1, 13, "FFFFFF 383838 00FFFFFF 101010", "1B1B1B"),
+        Pc(Kind.Win11, "Windows 11", "F8FAFD E3EBF6 0067C0 2C84D6 FFFFFF 9CC5EE FFFFFF BCCADC", "Segoe UI Variable Display, Segoe UI", 12, 7, 1, 13, "1A1A1A FCFFFFFF 24000000 FFFFFF", "00FFFFFF"),
+        Parse(Example, null),
     };
 
     // A faint texture tiled over the window background.
@@ -58,6 +96,7 @@ public class Theme
         Action<string> path = delegate(string d) { g.Children.Add(Geometry.Parse(d)); };
         Color ink = Colors.White;
         double alpha = 0.06, pen = 1;
+        if (IsCustom) return Brushes.Transparent;
         switch (Kind)
         {
             case Kind.Hourglass: w = 60; h = 24; path("M0,12 C15,2 25,2 30,12 S50,22 60,12"); alpha = 0.045; break;
@@ -68,7 +107,7 @@ public class Theme
             case Kind.Orbs: w = 42; h = 72; path("M21,0 L42,12 V36 L21,48 L0,36 V12 Z M21,48 V72"); ink = Accent; alpha = 0.07; break;
             case Kind.Liquid: w = 50; h = 6; path("M0,1 H32 M14,4 H50"); alpha = 0.055; break;
             case Kind.Living: w = 40; h = 24; path("M0,12 Q20,30 40,12 M-20,0 Q0,18 20,0 Q40,18 60,0 M-20,24 Q0,42 20,24 Q40,42 60,24"); ink = Accent; alpha = 0.09; break;
-            default: w = 34; h = 90; path("M6,0 C18,22 -6,45 6,90 M20,0 C8,30 34,60 20,90"); ink = Accent; alpha = 0.10; pen = 2; break;
+            default: return Brushes.Transparent;
         }
         GeometryDrawing d2 = new GeometryDrawing(null, new Pen(new SolidColorBrush(Art.Alpha(ink, alpha)), pen), g);
         DrawingBrush b = new DrawingBrush(d2);
