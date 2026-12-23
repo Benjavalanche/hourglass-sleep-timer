@@ -80,6 +80,7 @@ public static class Installer
         Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false);
         if (File.Exists(Shortcut)) File.Delete(Shortcut);
         if (File.Exists(Settings.FilePath)) File.Delete(Settings.FilePath);
+        History.Clear();
         RemoveIfEmpty(Settings.Folder);
 
         if (!File.Exists(InstalledExe)) return;

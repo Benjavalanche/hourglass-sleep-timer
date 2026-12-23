@@ -10,7 +10,7 @@ using System.Windows;
 
 [assembly: AssemblyTitle("Hourglass Sleep Timer")]
 [assembly: AssemblyProduct("Hourglass Sleep Timer")]
-[assembly: AssemblyVersion("2.0.0.0")]
+[assembly: AssemblyVersion("3.0.0.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 
 public static class Program
@@ -59,6 +59,13 @@ public static class Program
         wpf.ShutdownMode = ShutdownMode.OnExplicitShutdown;
         System.Windows.Forms.Application.EnableVisualStyles();
         TimerApp app = new TimerApp(test, Settings.Load(!test));
+        int errors = 0;
+        wpf.DispatcherUnhandledException += delegate(object o, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs e)
+        {
+            // One odd error shouldn't end an overnight countdown, but don't limp on if they keep coming.
+            if (!test) History.Error(e.Exception);
+            if (++errors <= 5) e.Handled = true; else app.Fader.Restore();
+        };
         wpf.SessionEnding += delegate { app.SessionEnding(); };
         RegisteredWaitHandle a = ThreadPool.RegisterWaitForSingleObject(show,
             delegate { wpf.Dispatcher.BeginInvoke(new Action(app.ShowWindow)); }, null, -1, false);
@@ -75,7 +82,7 @@ public static class Program
 
     static int Uninstall(bool quiet)
     {
-        if (!quiet && MessageBox.Show("Uninstall Hourglass Sleep Timer? This also removes autostart, your settings and any running countdown.",
+        if (!quiet && MessageBox.Show("Uninstall Hourglass Sleep Timer? This also removes autostart, your settings, history and any running countdown.",
             Installer.AppName, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return 2;
         CloseRunning();
         Installer.Uninstall();

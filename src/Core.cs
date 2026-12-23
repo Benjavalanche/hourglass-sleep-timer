@@ -80,7 +80,8 @@ public class Countdown
     public static string Format(TimeSpan t)
     {
         int s = Math.Max(0, (int)Math.Ceiling(t.TotalSeconds));
-        return string.Format("{0}:{1:00}:{2:00}", s / 3600, s / 60 % 60, s % 60);
+        string clock = string.Format("{0}:{1:00}:{2:00}", s / 3600 % 24, s / 60 % 60, s % 60);
+        return s >= 86400 ? s / 86400 + "d " + clock : clock;
     }
 }
 
@@ -131,6 +132,7 @@ public class Settings
         return values.TryGetValue(key, out v) ? v : fallback;
     }
 
+    public void Clear() { values.Clear(); Save(); }
     public void Set(string key, string value) { values[key] = value; }
     public bool GetBool(string key, bool fallback) { return Get(key, fallback ? "1" : "0") == "1"; }
     public void SetBool(string key, bool value) { Set(key, value ? "1" : "0"); }
@@ -180,11 +182,13 @@ public class Settings
 
 public static class Power
 {
-    public static readonly string[] Names = { "Sleep", "Hibernate", "Shut down", "Restart", "Lock", "Screen off" };
-    public static readonly string[] Verbs = { "Sleeps", "Hibernates", "Shuts down", "Restarts", "Locks", "Screen off" };
+    public static readonly string[] Names = { "Sleep", "Hibernate", "Shut down", "Restart", "Lock", "Screen off", "Just alert", "Open a file" };
+    public static readonly string[] Verbs = { "Sleeps", "Hibernates", "Shuts down", "Restarts", "Locks", "Turns the screen off", "Alerts you", "Opens your file" };
 
     // Returns null on success, otherwise a message.
-    public static string Run(int action, IntPtr window)
+    public const int Alert = 6, OpenFile = 7;
+
+    public static string Run(int action, IntPtr window, string file)
     {
         try
         {
@@ -196,6 +200,12 @@ public static class Power
                 case 2: return Shutdown("/s /t 0");
                 case 3: return Shutdown("/r /t 0");
                 case 4: return Check(LockWorkStation());
+                case Alert: return null;
+                case OpenFile:
+                    ProcessStartInfo open = new ProcessStartInfo(file);
+                    open.UseShellExecute = true;
+                    using (Process.Start(open)) { }
+                    return null;
                 default:
                     PostMessage(window, 0x0112, (IntPtr)0xF170, (IntPtr)2); // SC_MONITORPOWER, off
                     return null;

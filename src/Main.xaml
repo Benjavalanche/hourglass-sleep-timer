@@ -2,13 +2,18 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Hourglass Sleep Timer" Width="412" Height="700" WindowStyle="None" AllowsTransparency="True"
         Background="Transparent" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen"
-        FontFamily="Segoe UI" FontSize="13" Foreground="White" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+        FontFamily="{DynamicResource ThemeFont}" FontSize="13" Foreground="White" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
   <Window.Resources>
     <SolidColorBrush x:Key="Glass" Color="#1EFFFFFF"/>
     <SolidColorBrush x:Key="GlassHover" Color="#3CFFFFFF"/>
     <SolidColorBrush x:Key="Line" Color="#30FFFFFF"/>
     <SolidColorBrush x:Key="Soft" Color="#C8FFFFFF"/>
     <SolidColorBrush x:Key="Accent" Color="#F2A541"/>
+    <SolidColorBrush x:Key="Rim" Color="#66FFFFFF"/>
+    <FontFamily x:Key="ThemeFont">Segoe UI</FontFamily>
+    <CornerRadius x:Key="Corner">24</CornerRadius>
+    <CornerRadius x:Key="PillCorner">11</CornerRadius>
+    <Thickness x:Key="RimWidth">1</Thickness>
     <LinearGradientBrush x:Key="AccentFill"><GradientStop Color="#F2A541"/><GradientStop Color="#E4572E" Offset="1"/></LinearGradientBrush>
 
     <Style x:Key="Pill" TargetType="ButtonBase">
@@ -22,8 +27,8 @@
         <Setter.Value>
           <ControlTemplate TargetType="ButtonBase">
             <Grid>
-              <Border x:Name="B" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="11"/>
-              <Border x:Name="H" Background="White" Opacity="0" CornerRadius="11"/>
+              <Border x:Name="B" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource PillCorner}"/>
+              <Border x:Name="H" Background="White" Opacity="0" CornerRadius="{DynamicResource PillCorner}"/>
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="6,0"/>
             </Grid>
             <ControlTemplate.Triggers>
@@ -80,7 +85,7 @@
           <ControlTemplate TargetType="CheckBox">
             <DockPanel Background="Transparent">
               <Grid DockPanel.Dock="Right" Width="40" Height="22" Margin="10,0,0,0">
-                <Border x:Name="Track" CornerRadius="11" Background="{StaticResource Glass}" BorderBrush="#60FFFFFF" BorderThickness="1"/>
+                <Border x:Name="Track" CornerRadius="{DynamicResource PillCorner}" Background="{StaticResource Glass}" BorderBrush="#60FFFFFF" BorderThickness="1"/>
                 <Ellipse x:Name="Knob" Width="14" Height="14" Fill="White" HorizontalAlignment="Left" Margin="4,0"/>
               </Grid>
               <ContentPresenter VerticalAlignment="Center"/>
@@ -107,7 +112,7 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="TextBox">
-            <Border x:Name="B" Background="#38000000" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="10">
+            <Border x:Name="B" Background="#38000000" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="{DynamicResource PillCorner}">
               <ScrollViewer x:Name="PART_ContentHost" Margin="4,0" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
@@ -156,101 +161,73 @@
   </Window.Resources>
 
   <Grid Margin="16">
-    <Border x:Name="Backdrop" CornerRadius="24" BorderThickness="1" BorderBrush="#66FFFFFF">
-      <Border.Effect><DropShadowEffect BlurRadius="16" ShadowDepth="2" Opacity="0.55"/></Border.Effect>
-    </Border>
-    <Border CornerRadius="24" IsHitTestVisible="False" Height="150" VerticalAlignment="Top">
-      <Border.Background>
-        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#2EFFFFFF"/><GradientStop Color="#00FFFFFF" Offset="1"/></LinearGradientBrush>
-      </Border.Background>
-    </Border>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="380"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+    <!-- The backdrop is cached, so animation never redraws it. -->
+    <Grid x:Name="Backdrop" Grid.ColumnSpan="2">
+      <Grid.CacheMode><BitmapCache/></Grid.CacheMode>
+      <Border x:Name="Base" CornerRadius="{DynamicResource Corner}">
+        <Border.Effect><DropShadowEffect BlurRadius="16" ShadowDepth="2" Opacity="0.55"/></Border.Effect>
+      </Border>
+      <Border x:Name="Texture" CornerRadius="{DynamicResource Corner}"/>
+      <Border CornerRadius="{DynamicResource Corner}" Height="150" VerticalAlignment="Top">
+        <Border.Background>
+          <LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#2EFFFFFF"/><GradientStop Color="#00FFFFFF" Offset="1"/></LinearGradientBrush>
+        </Border.Background>
+      </Border>
+      <Border CornerRadius="{DynamicResource Corner}" BorderBrush="{DynamicResource Rim}" BorderThickness="{DynamicResource RimWidth}"/>
+    </Grid>
 
     <DockPanel Margin="16,10,16,14">
       <DockPanel DockPanel.Dock="Top">
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-          <Button x:Name="MiniButton" Style="{StaticResource Icon}" Content="&#xE73F;" ToolTip="Mini hourglass"/>
+          <Button x:Name="MiniButton" Style="{StaticResource Icon}" Content="&#xE73F;" ToolTip="Mini timer"/>
           <Button x:Name="SettingsButton" Style="{StaticResource Icon}" Content="&#xE713;" ToolTip="Settings"/>
           <Button x:Name="MinButton" Style="{StaticResource Icon}" Content="&#xE921;" ToolTip="Minimize"/>
           <Button x:Name="CloseButton" Style="{StaticResource Icon}" Content="&#xE8BB;" ToolTip="Hide to the notification area"/>
         </StackPanel>
-        <TextBlock x:Name="Heading" Text="Hourglass" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" Margin="6,0"/>
+        <TextBlock x:Name="Heading" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" Margin="6,0"/>
       </DockPanel>
 
-      <Grid>
-        <DockPanel x:Name="TimerPage">
-          <StackPanel DockPanel.Dock="Bottom">
-            <TextBlock x:Name="TimeText" FontFamily="Segoe UI Light" FontSize="54" HorizontalAlignment="Center" Margin="0,-4,0,-4"/>
-            <TextBlock x:Name="StatusText" Foreground="{StaticResource Soft}" TextAlignment="Center" TextWrapping="Wrap" MinHeight="20" Margin="0,0,0,8"/>
+      <StackPanel DockPanel.Dock="Bottom">
+        <Viewbox Height="64" StretchDirection="DownOnly"><TextBlock x:Name="TimeText" FontSize="50"/></Viewbox>
+        <TextBlock x:Name="StatusText" Foreground="{StaticResource Soft}" TextAlignment="Center" TextWrapping="Wrap" MaxHeight="38" MinHeight="20" Margin="0,0,0,8"/>
+        <UniformGrid x:Name="Presets" Columns="6"/>
+        <Grid Height="42" Margin="0,3">
+          <DockPanel x:Name="SetupRow">
+            <RadioButton x:Name="ForMode" Content="For" Width="42" GroupName="Mode" IsChecked="True" ToolTip="Count down for this long"/>
+            <RadioButton x:Name="AtMode" Content="Until" Width="50" GroupName="Mode" ToolTip="Count down to a time of day"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,3,0">
+              <TextBox x:Name="DayBox" Width="44" MaxLength="4" ToolTip="Days. Type, or scroll the mouse wheel"/>
+              <TextBlock x:Name="DayLabel" Text="d" VerticalAlignment="Center" Margin="4,0,7,0"/>
+              <TextBox x:Name="HourBox" Width="42" MaxLength="3" ToolTip="Hours. Type, or scroll the mouse wheel"/>
+              <TextBlock x:Name="HourLabel" Text="h" VerticalAlignment="Center" Margin="4,0,7,0"/>
+              <TextBox x:Name="MinuteBox" Width="42" MaxLength="3" ToolTip="Minutes. Type, or scroll the mouse wheel"/>
+              <TextBlock x:Name="MinuteLabel" Text="m" VerticalAlignment="Center" Margin="4,0,0,0"/>
+              <Button x:Name="AmPm" Content="PM" Width="42" Height="34" Margin="5,0,0,0" Visibility="Collapsed"/>
+            </StackPanel>
+          </DockPanel>
+          <UniformGrid x:Name="AdjustRow" Rows="1" Visibility="Collapsed" VerticalAlignment="Center">
+            <Button x:Name="MinusBig"/>
+            <Button x:Name="MinusSmall"/>
+            <Button x:Name="PlusSmall"/>
+            <Button x:Name="PlusBig"/>
+          </UniformGrid>
+        </Grid>
+        <UniformGrid x:Name="Actions" Columns="4" Margin="0,2,0,4"/>
+        <Grid>
+          <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <Button x:Name="StartButton" Style="{StaticResource Primary}"/>
+          <Button x:Name="PauseButton" Grid.Column="1" Width="110" Height="42" Content="Pause" Visibility="Collapsed"/>
+        </Grid>
+      </StackPanel>
+      <ContentControl x:Name="GlassHost" Focusable="False" Margin="0,4,0,2" ToolTip="Scroll to add or remove time" ToolTipService.InitialShowDelay="1200"/>
+    </DockPanel>
 
-            <UniformGrid x:Name="Presets" Rows="1"/>
-
-            <Grid Height="42" Margin="0,3">
-              <Grid x:Name="SetupRow">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                <RadioButton x:Name="ForMode" Content="For" Width="46" GroupName="Mode" IsChecked="True" ToolTip="Count down for this long"/>
-                <RadioButton x:Name="AtMode" Grid.Column="1" Content="Until" Width="52" GroupName="Mode" ToolTip="Count down to a time of day"/>
-                <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,3,0">
-                  <TextBox x:Name="HourBox" Width="50" MaxLength="2" ToolTip="Type, or scroll the mouse wheel"/>
-                  <TextBlock x:Name="HourLabel" Text="hr" VerticalAlignment="Center" Margin="6,0,10,0"/>
-                  <TextBox x:Name="MinuteBox" Width="50" MaxLength="2" ToolTip="Type, or scroll the mouse wheel"/>
-                  <TextBlock x:Name="MinuteLabel" Text="min" VerticalAlignment="Center" Margin="6,0,0,0"/>
-                  <Button x:Name="AmPm" Content="PM" Width="50" Height="34" Margin="8,0,0,0" Visibility="Collapsed"/>
-                </StackPanel>
-              </Grid>
-              <UniformGrid x:Name="AdjustRow" Rows="1" Visibility="Collapsed" VerticalAlignment="Center">
-                <Button x:Name="Minus30" Content="− 30 min"/>
-                <Button x:Name="Minus5" Content="− 5"/>
-                <Button x:Name="Plus5" Content="+ 5"/>
-                <Button x:Name="Plus30" Content="+ 30 min"/>
-              </UniformGrid>
-            </Grid>
-
-            <UniformGrid x:Name="Actions" Columns="3" Margin="0,2,0,4"/>
-
-            <Grid>
-              <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-              <Button x:Name="StartButton" Style="{StaticResource Primary}" Content="Start"/>
-              <Button x:Name="PauseButton" Grid.Column="1" Width="110" Height="42" Content="Pause" Visibility="Collapsed"/>
-            </Grid>
-          </StackPanel>
-          <ContentControl x:Name="GlassHost" Focusable="False" Margin="0,4,0,0" ToolTip="Scroll to add or remove 5 minutes" ToolTipService.InitialShowDelay="1200"/>
-        </DockPanel>
-
-        <ScrollViewer x:Name="SettingsPage" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Margin="0,8,-8,0" Focusable="False">
-          <StackPanel Margin="6,0,14,4">
-            <TextBlock Style="{StaticResource Head}" Text="Look" Margin="0,2,0,4"/>
-            <StackPanel x:Name="Themes" Orientation="Horizontal"/>
-            <DockPanel Margin="0,6">
-              <TextBlock Text="Transparency" VerticalAlignment="Center" Width="120"/>
-              <Slider x:Name="GlassSlider" Minimum="0" Maximum="0.65" SmallChange="0.05" LargeChange="0.1"/>
-            </DockPanel>
-            <CheckBox x:Name="TopMostBox" Content="Always on top"/>
-
-            <TextBlock Style="{StaticResource Head}" Text="Behavior"/>
-            <CheckBox x:Name="KeepAwakeBox" Content="Keep the PC awake while counting"/>
-            <CheckBox x:Name="IdleBox" Content="Wait until I've been away for 5 minutes"/>
-            <CheckBox x:Name="SoundBox" Content="Play a sound with the warning"/>
-            <CheckBox x:Name="HotkeyBox" Content="Ctrl+Alt+H shows or hides this window"/>
-            <TextBlock Text="Warn me before time runs out" Margin="0,6,0,2"/>
-            <UniformGrid x:Name="Warnings" Rows="1" Margin="-3,0"/>
-
-            <TextBlock Style="{StaticResource Head}" Text="Bedtime"/>
-            <DockPanel>
-              <TextBox x:Name="BedtimeText" DockPanel.Dock="Right" Width="96" FontSize="13" Height="30" Margin="10,0,0,0"/>
-              <CheckBox x:Name="BedtimeBox" Content="Every day, count down to"/>
-            </DockPanel>
-            <TextBlock Foreground="{StaticResource Soft}" FontSize="12" TextWrapping="Wrap" Text="The countdown starts 15 minutes before. Cancel it to skip that day."/>
-
-            <TextBlock Style="{StaticResource Head}" Text="Install"/>
-            <CheckBox x:Name="AutoStartBox" Content="Start with Windows"/>
-            <TextBlock x:Name="InstallNote" Foreground="{StaticResource Soft}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,4"/>
-            <UniformGrid Rows="1" Margin="-3,0">
-              <Button x:Name="InstallButton" Content="Install"/>
-              <Button x:Name="UninstallButton" Content="Uninstall"/>
-            </UniformGrid>
-          </StackPanel>
-        </ScrollViewer>
-      </Grid>
+    <DockPanel x:Name="SettingsPane" Grid.Column="1" Margin="4,12,16,14" Visibility="Collapsed">
+      <UniformGrid x:Name="Tabs" DockPanel.Dock="Top" Columns="4" Margin="0,0,0,4"/>
+      <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" Focusable="False">
+        <StackPanel x:Name="Page" Margin="6,0,12,4"/>
+      </ScrollViewer>
     </DockPanel>
   </Grid>
 </Window>
