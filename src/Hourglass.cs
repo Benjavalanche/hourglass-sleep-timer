@@ -281,7 +281,7 @@ public static class IconArt
             Rect box = new Rect(0, 0, size, size);
             double r = size * 0.2;
             dc.PushClip(new RectangleGeometry(box, r, r));
-            dc.DrawRectangle(new SolidColorBrush(alarm ? Color.FromRgb(120, 15, 15) : th.Bottom), null, box);
+            dc.DrawRectangle(new SolidColorBrush(alarm ? Color.FromRgb(120, 15, 15) : Art.Brightness(th.Bottom) > 90 ? Art.Dark(th.SandDark, 0.72) : th.Bottom), null, box);
             double h = size * (1 - progress); // sand left
             Color fill = alarm ? Color.FromRgb(230, 60, 45) : paused ? Color.FromRgb(110, 110, 120) : Art.Mix(th.SandDark, Colors.Black, 0.3);
             dc.DrawRectangle(new SolidColorBrush(fill), null, new Rect(0, size - h, size, h));

@@ -10,7 +10,7 @@ using System.Windows;
 
 [assembly: AssemblyTitle("Hourglass Sleep Timer")]
 [assembly: AssemblyProduct("Hourglass Sleep Timer")]
-[assembly: AssemblyVersion("5.0.0.0")]
+[assembly: AssemblyVersion("5.1.0.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 
 public static class Program

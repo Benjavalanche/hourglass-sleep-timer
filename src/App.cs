@@ -9,8 +9,6 @@ using System.Windows.Threading;
 
 public partial class TimerApp
 {
-    const int IdleNeeded = 300;
-
     public readonly bool Test;
     public readonly Settings Settings;
     public readonly Countdown Timer = new Countdown();
@@ -50,6 +48,7 @@ public partial class TimerApp
             Settings.SetNum("format", 5);
         }
         Theme.Refresh(true);
+        Theme.MatchWindows(Settings.GetInt("syscolor", 0, 0, 2));
         BuildMain();
         BuildTray();
         ApplyTheme();
@@ -67,6 +66,9 @@ public partial class TimerApp
     int Action { get { return Settings.GetInt("action", 0, 0, Power.Names.Length - 1); } }
     double UploadLimit { get { return Math.Max(0.1, Settings.GetNum("up.limit", 3)); } } // megabits a second
     double UploadCalm { get { return Math.Max(10, Settings.GetNum("up.calm", 300)); } }  // seconds
+    int AwayNeeded { get { return Settings.GetInt("idle.need", 300, 10, 86400); } }
+    int RingSeconds { get { return Settings.GetInt("alert.length", 60, 1, 3600); } }
+    int BedtimeLead { get { return Settings.GetInt("bedtime.lead", 900, 60, 43200); } }
     int WarnSeconds { get { return Settings.GetInt("warn", 60, 0, 86400); } }
     int SmallStep { get { return Settings.GetInt("step.small", 5, 1, 1440 * 365); } }
     int BigStep { get { return Settings.GetInt("step.big", 30, 1, 1440 * 365); } }
@@ -171,7 +173,7 @@ public partial class TimerApp
             {
                 // Already slept past the deadline: don't go straight back to sleep.
                 if (wasAsleep) { Fader.Restore(); Stop("Time ran out while the PC was asleep"); return; }
-                waiting = Settings.GetBool("idlewait", false) && IdleSeconds() < IdleNeeded ? "Time's up. Waiting until you've been away 5 minutes"
+                waiting = Settings.GetBool("idlewait", false) && IdleSeconds() < AwayNeeded ? "Time's up. Waiting until you've been away " + Durations.Short(TimeSpan.FromSeconds(AwayNeeded))
                     : sending > 0 ? "Time's up. Waiting for streaming to stop\nUploading " + Upload.Mbps.ToString("0.0") + " Mbps, needs " + Durations.Short(TimeSpan.FromSeconds(Math.Ceiling(sending))) + " of quiet"
                     : quiet > 0 ? "Time's up. Waiting for the PC to finish working" : null;
                 if (waitingSince == DateTime.MinValue) waitingSince = now;
@@ -190,21 +192,29 @@ public partial class TimerApp
 
     void CheckBedtime(DateTime now)
     {
-        if (!Settings.GetBool("bedtime", false)) return;
+        DateTime next;
+        if (!Settings.GetBool("bedtime", false) || !NextBedtime(now, out next) || (next - now).TotalSeconds > BedtimeLead) return;
+        Settings.Set("bedtime.last", Stamp(next));
+        Start(next.ToUniversalTime() - now.ToUniversalTime());
+    }
+
+    static string Stamp(DateTime t) { return t.ToString("yyyyMMddHHmm", CultureInfo.InvariantCulture); }
+
+    // The next bedtime that hasn't been started or skipped.
+    public bool NextBedtime(DateTime now, out DateTime next)
+    {
         string days = Settings.Get("bedtime.days", "1111111");
-        for (int ahead = 0; ahead < 2; ahead++) // today's bedtime, or tomorrow's if it's just after midnight
+        next = now;
+        for (int ahead = 0; ahead < 9; ahead++)
         {
             DateTime day = now.Date.AddDays(ahead), clock;
             bool late = Settings.GetBool("bedtime.weekend", false) && (day.DayOfWeek == DayOfWeek.Friday || day.DayOfWeek == DayOfWeek.Saturday);
             if (!TryClock(late ? Settings.Get("bedtime.late", "23:59") : Settings.Get("bedtime.at", "23:30"), out clock)) continue;
-            DateTime next = day.AddHours(clock.Hour).AddMinutes(clock.Minute);
-            string stamp = next.ToString("yyyyMMddHHmm", CultureInfo.InvariantCulture);
-            if (next <= now || (next - now).TotalMinutes > 15 || Settings.Get("bedtime.last", "") == stamp) continue;
-            if (days.Length == 7 && days[(int)next.DayOfWeek] == '0') continue;
-            Settings.Set("bedtime.last", stamp);
-            Start(next.ToUniversalTime() - now.ToUniversalTime());
-            return;
+            next = day.AddHours(clock.Hour).AddMinutes(clock.Minute);
+            if (next <= now || Settings.Get("bedtime.last", "") == Stamp(next) || days.Length == 7 && days[(int)next.DayOfWeek] == '0') continue;
+            return true;
         }
+        return false;
     }
 
     void Warn()
@@ -257,7 +267,7 @@ public partial class TimerApp
     {
         DateTime now = Timer.Now();
         alerting = true;
-        alertUntil = now.AddSeconds(once ? 1 : 60);
+        alertUntil = now.AddSeconds(once ? 1 : RingSeconds);
         nextRing = now;
         Announce(message);
         Ring(now);

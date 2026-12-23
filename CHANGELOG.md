@@ -2,6 +2,27 @@
 
 Hourglass Sleep Timer is made by Benjavalanche (idea and direction) and Claude Opus 5.6 by Anthropic (design and code).
 
+## 5.1 (December 22, 2026)
+
+- The window stops shrinking before the text gets hard to read
+- The mini timer grows away from the screen's edges, so it never runs off the screen
+- Settings slide open and shut, smooth or springy, and pages ease in. It can be turned off, and follows Windows' own animation setting
+- The Windows 10 and 11 styles use this PC's light or dark mode and accent color, or whichever you pick
+- Every style now carries through to the right-click menu, tooltips and tray icon, with raised sliders and scroll bars for Windows 3.1 and 95
+- Return any settings page to its defaults, with an undo. Click the number beside a slider to put just that one back
+- Flying toasters: a new timepiece, and a surprise for anyone who leaves the Windows 3.1 clock running
+
+Eight more improvements:
+
+- Save all your settings to a file, and load them on another PC
+- Bedtime shows when the next one is, can skip it, and lets you choose how early to start counting
+- Choose how long counts as being away
+- Choose how long the alert rings
+- Fade the mini timer, and hold Ctrl and scroll to resize it
+- More keys: plus and minus, Ctrl+1 to 9 for quick times, Ctrl+comma for settings, Ctrl+M for the mini timer and F1 for help
+- The close button can exit the app instead of hiding it
+- Surprise me picks a window style and timepiece for you
+
 ## 5.0 (December 22, 2026)
 
 - Window style and timepiece are now separate choices, so any of them can be mixed

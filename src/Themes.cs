@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Media;
 
-public enum Kind { Hourglass, Sundial, Candle, Alarm, Dynamite, Orbs, Liquid, Living, Win31, Win95, WinXP, WinVista, Win7, Win10, Win11, Picture }
+public enum Kind { Hourglass, Sundial, Candle, Alarm, Dynamite, Orbs, Liquid, Living, Win31, Win95, WinXP, WinVista, Win7, Win10, Win11, Picture, Toasters }
 
 public partial class Theme
 {
@@ -21,9 +21,10 @@ public partial class Theme
     public bool Bevel, Gloss, RedClose;
     public bool Light { get { return Ink.R < 128; } }
     public Color? Rim;                // border color, when it isn't the frame's
-    public bool IsCustom;
+    public bool IsCustom, PieceOnly;  // PieceOnly: offered as a timepiece, not as a window style
     // A Windows style, which draws its own kind of controls. Custom themes only borrow the timepieces.
     public bool Era { get { return !IsCustom && Kind >= Kind.Win31; } }
+    public bool Modern { get { return !IsCustom && (Kind == Kind.Win10 || Kind == Kind.Win11); } } // follows Windows' light or dark mode
     public bool Menu { get { return !IsCustom && Kind >= Kind.Win31 && Kind <= Kind.WinXP; } } // small title bar with a menu under it
     public bool ClassicChecks { get { return Bevel || !IsCustom && Kind >= Kind.Win31 && Kind <= Kind.Win7; } }
 
@@ -63,6 +64,52 @@ public partial class Theme
         return t;
     }
 
+    static Theme Toaster()
+    {
+        Theme t = Make(Kind.Toasters, "Flying toasters", "2A2A30 000000 F2C14E D9822B FFF4D6 C98B3F A8B2C0 3A3F4A", "Microsoft Sans Serif", 0, 0, 1, 9, "Pop the toast", "Pick a time to start the toaster");
+        t.PieceOnly = true;
+        return t;
+    }
+
+    // Gives the Windows 10 and 11 styles this PC's own colors. mode: 0 follow Windows, 1 light, 2 dark.
+    // Returns true if anything changed.
+    static string windowsColors;
+    public static bool MatchWindows(int mode)
+    {
+        bool dark = mode == 2;
+        byte[] p = null;
+        try
+        {
+            if (mode == 0) dark = Convert.ToInt32(Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1)) == 0;
+            p = Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Accent", "AccentPalette", null) as byte[];
+        }
+        catch (Exception) { } // unreadable: use Windows' defaults
+        Color[] c = { C("99EBFF"), C("4CC2FF"), C("0091F8"), C("0078D4"), C("0067C0") }; // light to dark, 3 is the accent itself
+        if (p != null && p.Length >= 20) for (int i = 0; i < 5; i++) c[i] = Color.FromRgb(p[i * 4], p[i * 4 + 1], p[i * 4 + 2]);
+        string now = dark + string.Join(",", c);
+        if (now == windowsColors) return false;
+        windowsColors = now;
+        Modernize(All[17], dark ? "202020 202020 FFFFFF 333333 30FFFFFF 0F0F0F" : "F2F2F2 F2F2F2 1A1A1A DCDCDC 30000000 FFFFFF", c[3], dark ? c[1] : c[4], c[3]);
+        Modernize(All[18], dark ? "202020 202020 FFFFFF 2F2F2F 1EFFFFFF 1A1A1A" : "F3F3F3 F3F3F3 1A1A1A FDFDFD 22000000 FFFFFF", dark ? c[1] : c[4], dark ? c[1] : c[4], dark ? C("4A4A4A") : C("BEBEBE"));
+        return true;
+    }
+
+    static void Modernize(Theme t, string colors, Color accent, Color text, Color rim)
+    {
+        string[] c = colors.Split(' ');
+        t.Top = C(c[0]); t.Bottom = C(c[1]); t.Ink = t.TitleInk = C(c[2]); t.Fill = C(c[3]); t.Rule = C(c[4]); t.Field = C(c[5]);
+        t.FieldInk = t.Ink;
+        t.Title = Brushes.Transparent; // the title bar is part of the window
+        t.Accent = accent;
+        t.Accent2 = text; // for headings and marks
+        t.Primary = Art.Solid(accent);
+        t.PrimaryInk = Art.On(accent);
+        t.Rim = rim;
+        t.Frame = t.FrameDark = rim;
+        t.SandDark = Art.Dark(accent, 0.3);
+        Timepiece.Forget(t);
+    }
+
     // The order matters: settings store the position.
     public static readonly Theme[] All =
     {
@@ -84,8 +131,9 @@ public partial class Theme
         Pc(Kind.WinVista, "Windows Vista", "1D4A4C 04090C 3FB8C8 2A9455 D8FBFF 1E6E74 9FC7CC 1A2E31", "Segoe UI", 9, 4, 1.5, 13, "FFFFFF 38FFFFFF 60FFFFFF 70000000", "66808A8C 66101618 66303A3C"),
         Pc(Kind.Win7, "Windows 7", "E4F0FB A6C6E4 1E7FCB 2C9ED8 FFFFFF 7FB2DD FFFFFF 5C86AE", "Segoe UI", 8, 3, 1.5, 13, "14304F F6FAFE 805C86AE FFFFFF", "80FFFFFF 30FFFFFF 58FFFFFF"),
         Pc(Kind.Win10, "Windows 10", "262626 1B1B1B 0078D7 0063B1 FFFFFF 4CC2FF 0078D7 0078D7", "Segoe UI", 0, 0, 1, 13, "FFFFFF 383838 00FFFFFF 101010", "1B1B1B"),
-        Pc(Kind.Win11, "Windows 11", "F8FAFD E3EBF6 0067C0 2C84D6 FFFFFF 9CC5EE FFFFFF BCCADC", "Segoe UI Variable Display, Segoe UI", 12, 7, 1, 13, "1A1A1A FCFFFFFF 24000000 FFFFFF", "00FFFFFF"),
+        Pc(Kind.Win11, "Windows 11", "F8FAFD E3EBF6 0067C0 2C84D6 FFFFFF 9CC5EE FFFFFF BCCADC", "Segoe UI Variable Text, Segoe UI", 10, 5, 1, 13, "1A1A1A FCFFFFFF 24000000 FFFFFF", "00FFFFFF"),
         Parse(Example, null),
+        Toaster(),
     };
 
     // A faint texture tiled over the window background.
@@ -134,6 +182,8 @@ public static class Art
         return Color.FromRgb((byte)Lerp(a.R, b.R, t), (byte)Lerp(a.G, b.G, t), (byte)Lerp(a.B, b.B, t));
     }
 
+    public static double Brightness(Color c) { return 0.299 * c.R + 0.587 * c.G + 0.114 * c.B; }
+    public static Color On(Color back) { return Brightness(back) > 140 ? Colors.Black : Colors.White; } // readable text on a color
     public static Color Light(Color c, double t) { return Mix(c, Colors.White, t); }
     public static Color Dark(Color c, double t) { return Mix(c, Colors.Black, t); }
 

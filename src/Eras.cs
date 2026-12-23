@@ -20,7 +20,7 @@ public static class Eras
         return m;
     }
 
-    public static string FontOf(Kind k) { return k <= Kind.Win95 ? "Microsoft Sans Serif" : k == Kind.WinXP ? "Tahoma" : "Segoe UI"; }
+    public static string FontOf(Kind k) { return k <= Kind.Win95 || k == Kind.Toasters ? "Microsoft Sans Serif" : k == Kind.WinXP ? "Tahoma" : "Segoe UI"; }
 
     static void Bevel(DrawingContext dc, Rect r, string face, bool sunken)
     {
@@ -37,12 +37,14 @@ public static class Eras
     public static void Fixed(DrawingContext dc, Theme t)
     {
         Kind k = t.Kind;
-        dc.PushTransform(k == Kind.Win31 ? clockPlace : place);
-        if (k == Kind.Win31) ClockWindow(dc); else { Frame(dc, box, k); Scenery(dc, k); }
+        dc.PushTransform(k == Kind.Win31 || k == Kind.Toasters ? clockPlace : place);
+        if (k == Kind.Win31) ClockWindow(dc);
+        else if (k == Kind.Toasters) SmallWindow(dc, "Flying Toasters");
+        else { Frame(dc, box, t); Scenery(dc, k); }
         dc.Pop();
     }
 
-    static void ClockWindow(DrawingContext dc)
+    static void SmallWindow(DrawingContext dc, string title)
     {
         dc.DrawRectangle(B("C0C0C0"), L("000000", 0.9), new Rect(0, 0, 100, 118));
         dc.DrawRectangle(B("000080"), null, new Rect(2, 2, 96, 9.5));
@@ -54,8 +56,13 @@ public static class Eras
             Bevel(dc, new Rect(x, 2, 9.5, 9.5), "C0C0C0", false);
             dc.DrawGeometry(B("000000"), null, Art.Shape(true, false, new[] { Art.P(x + 2.3, y - 1.4 * d), Art.P(x + 7.2, y - 1.4 * d), Art.P(x + 4.75, y + 1.7 * d) }));
         }
-        Pieces.Text(dc, "Clock", "Microsoft Sans Serif", 7, Colors.White, 45, 6.6, true);
+        Pieces.Text(dc, title, "Microsoft Sans Serif", 7, Colors.White, 45, 6.6, true);
         dc.DrawRectangle(B("FFFFFF"), L("000000", 0.6), new Rect(2, 12.5, 96, 103.5));
+    }
+
+    static void ClockWindow(DrawingContext dc)
+    {
+        SmallWindow(dc, "Clock");
         for (int i = 0; i < 60; i++)
         {
             double a = i * Math.PI / 30, x = 50 + 39 * Math.Sin(a), y = 56 - 39 * Math.Cos(a);
@@ -64,8 +71,11 @@ public static class Eras
         }
     }
 
-    static void Frame(DrawingContext dc, Rect d, Kind k)
+    static void Frame(DrawingContext dc, Rect d, Theme t)
     {
+        Kind k = t.Kind;
+        Brush face = Art.Solid(t.Light ? Colors.White : C("2B2B2B")), foot = Art.Solid(t.Light ? C("F3F3F3") : C("242424")); // Windows 10 and 11
+        string mark = t.Light ? "303030" : "E8E8E8";
         switch (k)
         {
             case Kind.Win95:
@@ -93,18 +103,18 @@ public static class Eras
                 Cross(dc, d.Right - 10.5, 3.5, 1.5, "FFFFFF", 1);
                 break;
             case Kind.Win10:
-                dc.DrawRectangle(B("FFFFFF"), L("0078D7", 0.7), d);
-                Cross(dc, d.Right - 7, 6, 1.9, "303030", 0.6);
+                dc.DrawRectangle(face, Art.Line(t.Accent, 0.7), d);
+                Cross(dc, d.Right - 7, 6, 1.9, mark, 0.6);
                 break;
             default:
                 dc.DrawRoundedRectangle(Art.Solid(Color.FromArgb(36, 0, 20, 60)), null, new Rect(-1, 1.5, d.Width + 2, d.Height + 1.5), 5.5, 5.5);
-                dc.DrawRoundedRectangle(B("FFFFFF"), L("C6D2E2", 0.6), d, 4.5, 4.5);
-                dc.DrawRoundedRectangle(B("F3F6FA"), null, new Rect(0.6, d.Bottom - 17, d.Width - 1.2, 16.4), 4, 4);
-                Cross(dc, d.Right - 7, 6, 1.9, "303030", 0.6);
+                dc.DrawRoundedRectangle(face, Art.Line(t.Frame, 0.6), d, 4.5, 4.5);
+                dc.DrawRoundedRectangle(foot, null, new Rect(0.6, d.Bottom - 17, d.Width - 1.2, 16.4), 4, 4);
+                Cross(dc, d.Right - 7, 6, 1.9, mark, 0.6);
                 break;
         }
         bool light = k <= Kind.WinVista;
-        Pieces.Text(dc, "Going to sleep", FontOf(k), 6.6, light ? Colors.White : C("1B1B1B"), 27, 6.2, k <= Kind.WinXP);
+        Pieces.Text(dc, "Going to sleep", FontOf(k), 6.6, light ? Colors.White : k >= Kind.Win10 ? t.Ink : C("1B1B1B"), 27, 6.2, k <= Kind.WinXP);
     }
 
     static void Cross(DrawingContext dc, double x, double y, double r, string color, double w)
@@ -134,9 +144,11 @@ public static class Eras
     {
         Kind k = s.Theme.Kind;
         double done = s.Active ? s.Progress : 0;
+        Color ink = k >= Kind.Win10 ? s.Theme.Ink : C("1B1B1B");
         bool blink = s.Flowing && Art.Frac(s.Phase * 1.3) < 0.5;
-        dc.PushTransform(k == Kind.Win31 ? clockPlace : place);
+        dc.PushTransform(k == Kind.Win31 || k == Kind.Toasters ? clockPlace : place);
         if (s.Boom >= 0) Finished(dc, s, k);
+        else if (k == Kind.Toasters || s.Saver) Toasters.Fly(dc, s, Countdown.Format(s.Left), done);
         else if (k == Kind.Win31) Clock(dc, s, done, blink);
         else
         {
@@ -148,9 +160,9 @@ public static class Eras
                 Pieces.Text(dc, "Z", font, 6 + 5 * u, k == Kind.Win95 ? Colors.Black : C("3B6FC0"), 30 + 56 * u, 30 - 11 * Math.Sin(Math.PI * u), true);
                 dc.Pop();
             }
-            Pieces.Text(dc, Countdown.Format(s.Left) + (s.Active ? " left" : ""), font, 9, s.Alarm ? C("C42B1C") : C("1B1B1B"), 56, 47, k <= Kind.WinXP);
+            Pieces.Text(dc, Countdown.Format(s.Left) + (s.Active ? " left" : ""), font, 9, s.Alarm ? k >= Kind.Win10 && !s.Theme.Light ? C("FF99A4") : C("C42B1C") : ink, 56, 47, k <= Kind.WinXP);
             Bar(dc, s, k, done, blink);
-            Pieces.Text(dc, Math.Floor(done * 100) + "% asleep", font, 6, C("505050"), 56, 78.5, false);
+            Pieces.Text(dc, Math.Floor(done * 100) + "% asleep", font, 6, Art.Alpha(ink, 0.75), 56, 78.5, false);
         }
         dc.Pop();
     }
@@ -184,8 +196,8 @@ public static class Eras
                 break;
             default:
                 double round = k == Kind.Win11 ? 2 : 0;
-                dc.DrawRoundedRectangle(B(k == Kind.Win11 ? "D3DBE6" : "CCCCCC"), null, r, round, round);
-                if (w > 0.5) dc.DrawRoundedRectangle(B(s.Alarm ? "C42B1C" : k == Kind.Win11 ? "0067C0" : "0078D7"), null, new Rect(r.X, r.Y, Math.Max(round * 2, r.Width * done), r.Height), round, round);
+                dc.DrawRoundedRectangle(Art.Solid(Art.Alpha(s.Theme.Ink, 0.22)), null, r, round, round);
+                if (w > 0.5) dc.DrawRoundedRectangle(s.Alarm ? B("C42B1C") : Art.Solid(s.Theme.Accent), null, new Rect(r.X, r.Y, Math.Max(round * 2, r.Width * done), r.Height), round, round);
                 break;
         }
     }
@@ -217,12 +229,15 @@ public static class Eras
 
     static void Finished(DrawingContext dc, Scene s, Kind k)
     {
-        Rect r = k == Kind.Win31 ? new Rect(2.5, 13, 95, 102.5) : new Rect(k == Kind.Win95 ? 2 : 3, 12, k == Kind.Win95 ? 108 : 106, k == Kind.Win95 ? 74 : 73);
+        bool old = k == Kind.Win31 || k == Kind.Toasters; // the toasters come out for these
+        Rect r = old ? new Rect(2.5, 13, 95, 102.5) : new Rect(k == Kind.Win95 ? 2 : 3, 12, k == Kind.Win95 ? 108 : 106, k == Kind.Win95 ? 74 : 73);
         dc.PushOpacity(Art.Clamp(Math.Min(s.Boom * 8, (1 - s.Boom) * 6)));
-        dc.DrawRectangle(k <= Kind.Win95 ? B("000000") : k == Kind.WinXP ? Art.Ramp(20, C("5A7EDC"), C("003399")) : B(k == Kind.Win11 ? "0A2A55" : "0B1A2C"), null, r);
+        if (old) Toasters.Fly(dc, s, null, 0.6);
+        else dc.DrawRectangle(k <= Kind.Win95 ? B("000000") : k == Kind.WinXP ? Art.Ramp(20, C("5A7EDC"), C("003399")) : B(k == Kind.Win11 ? "0A2A55" : "0B1A2C"), null, r);
         double x = r.X + r.Width / 2, y = r.Y + r.Height / 2;
-        if (k <= Kind.Win95)
+        if (old || k == Kind.Win95)
         {
+            if (old) dc.DrawRectangle(Art.Solid(Color.FromArgb(190, 0, 0, 0)), null, new Rect(r.X, y - 14, r.Width, 28));
             Pieces.Text(dc, "It's now safe to", "Consolas", 9, C("FF9A2E"), x, y - 6, true);
             Pieces.Text(dc, "go to bed.", "Consolas", 9, C("FF9A2E"), x, y + 6, true);
         }

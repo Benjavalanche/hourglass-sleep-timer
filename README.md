@@ -5,7 +5,7 @@
 **A sleep timer for Windows that goes as long as you need, and looks good doing it.**
 
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0067C0)
-![Version](https://img.shields.io/badge/version-5.0-F2A541)
+![Version](https://img.shields.io/badge/version-5.1-F2A541)
 ![One file](https://img.shields.io/badge/one%20file-no%20dependencies-3DDCA3)
 ![No internet](https://img.shields.io/badge/internet%20access-none-7C5CFF)
 
@@ -53,11 +53,19 @@ There are twelve more, from desert dusk to a living spaceship, each with its own
 
 <img src="docs/timepieces.webp" alt="Twelve themes, with hourglasses, a sundial, a candle, an alarm clock, TNT, orbs, liquid metal and a living ship">
 
+Windows 10 and 11 styles use your PC's own light or dark mode and accent color, so the timer sits right in with everything else.
+
 ## Then pick a timepiece
 
 Every timepiece works with every window style. Windows 95 with a candle? Go ahead.
 
 <img src="docs/mix.webp" alt="Four mixes: Windows 95 with a candle, Midnight with TNT, Windows XP with an hourglass, and Windows 11 with liquid metal">
+
+<img src="docs/toasters.webp" width="300" align="right" alt="Winged toasters and slices of toast flying across a Windows 3.1 window">
+
+**And yes, there are flying toasters.** Pick them as a timepiece and the toast browns as time runs out. Or start the Windows 3.1 clock, leave your PC alone for a minute, and see what shows up.
+
+<br clear="right">
 
 ## Or make your own
 
@@ -74,13 +82,14 @@ Themes are plain text files with a note beside every setting. Change a color, sa
 | ⏱️ **Any length** | From one second to ten years. Set your own quick buttons, or count down to a time of day |
 | 💤 **Eight endings** | Sleep, hibernate, shut down, restart, lock, screen off, just alert, or open a file |
 | 🎮 **Patient** | Waits for streaming, downloads and heavy work, or until you've stepped away. You can limit how long |
-| 🌙 **Bedtime** | Starts itself every night, on the days you pick, with a different time on Friday and Saturday |
-| 🎨 **Yours** | 20 window styles, 20 timepieces, and as many of your own as you like |
+| 🌙 **Bedtime** | Starts itself every night, on the days you pick, with a different time on Friday and Saturday. Skip a night with one click |
+| 🎨 **Yours** | 20 window styles, 21 timepieces, and as many of your own as you like |
 | 🔔 **Alerts your way** | Window, Windows notification, banner, taskbar flash or screen glow, with eleven built-in sounds or your own |
 | 🔉 **Gentle** | Can fade the volume out over the last minute, and puts it back when you return |
-| 📐 **Any size** | Drag an edge and everything scales. Wide windows put the timepiece beside the controls |
+| 📐 **Any size** | Drag an edge and everything scales. Wide windows put the timepiece beside the controls, and it never shrinks too small to read |
 | 📌 **Out of the way** | Time left in the notification area, a floating mini timer, a thin edge bar, and docking to any corner |
 | ⌨️ **Hotkeys** | Five you can set yourself, working from any app |
+| ↩️ **Forgiving** | Return any page to its defaults, undo that, or save every setting to a file |
 | 🪶 **Light** | Around 5% of one processor core while visible, and it stops drawing when hidden |
 
 <img src="docs/wide.webp" alt="The timer in a wide window, with the living ship beside the controls">
@@ -128,4 +137,4 @@ The app never connects to the internet. To notice streaming, it reads how much d
 
 See the [changelog](CHANGELOG.md) for what's new in each version.
 
-<sub>The living ship is a fond nod to Moya from <i>Farscape</i>. The Windows styles are drawn from scratch as a tribute to their eras. Windows is a trademark of Microsoft and Steam is a trademark of Valve. This project isn't affiliated with or endorsed by either.</sub>
+<sub>The Windows styles are and flying toasters are drawn from scratch as a tribute to their eras. Windows is a trademark of Microsoft and Steam is a trademark of Valve. This project isn't affiliated with or endorsed by either.</sub>

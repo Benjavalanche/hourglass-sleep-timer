@@ -49,7 +49,7 @@ You can leave out any line. Colors are `#RRGGBB`, or `#AARRGGBB` to make them se
 | `corners`, `button corners` | Roundness, from 0 to 40 |
 | `border`, `border color` | Window border, from 0 to 6 thick |
 | `style` | `flat`, `glossy` or `raised` |
-| `timepiece` | `hourglass`, `sundial`, `candle`, `alarm clock`, `tnt`, `orbs`, `liquid metal`, `living ship`, `windows 3.1`, `windows 95`, `windows xp`, `windows vista`, `windows 7`, `windows 10`, `windows 11`, or a picture file |
+| `timepiece` | `hourglass`, `sundial`, `candle`, `alarm clock`, `tnt`, `orbs`, `liquid metal`, `living ship`, `windows 3.1`, `windows 95`, `windows xp`, `windows vista`, `windows 7`, `windows 10`, `windows 11`, `flying toasters`, or a picture file |
 | `sand`, `sand shade`, `frame`, `frame shade` | Timepiece colors |
 | `start button`, `ready message` | Wording |
 | `sound` | `glass bell`, `gong`, `church bell`, `alarm beeps`, `fuse and boom`, `space chord`, `metal drops`, `heartbeat`, `pc speaker`, `windows sound`, `startup chime` or `silent` |

@@ -45,8 +45,11 @@ public partial class TimerApp
             Window.Left = left;
             Window.Top = top;
         }
-        Window.Width = Math.Max(Window.MinWidth, Math.Min(4000, Settings.GetNum("width", 412)));
-        Window.Height = Math.Max(Window.MinHeight, Math.Min(4000, Settings.GetNum("height", 700)));
+        Size start = Smallest(Math.Min(4000, Settings.GetNum("width", 412)), Math.Min(4000, Settings.GetNum("height", 700)), 0, 0);
+        Window.MinWidth = Math.Floor(380 * MinZoom + Shadow);
+        Window.MinHeight = Math.Floor(440 * MinZoom + Shadow);
+        Window.Width = start.Width;
+        Window.Height = start.Height;
         Window.SizeChanged += delegate { Arrange(); };
         Find<FrameworkElement>("ProgressTrack").SizeChanged += delegate { ShowProgress(); };
         Window.Topmost = Settings.GetBool("topmost", false);
@@ -56,7 +59,7 @@ public partial class TimerApp
         {
             if (exiting) return;
             e.Cancel = true;
-            HideToTray();
+            CloseClicked();
         };
         Window.PreviewKeyDown += OnKey;
         Window.IsVisibleChanged += delegate { viewKey = null; UpdateView(); };
@@ -65,17 +68,16 @@ public partial class TimerApp
         Window.Deactivated += delegate { SyncSpeed(); };
         glass.MouseWheel += delegate(object s, MouseWheelEventArgs e)
         {
-            int step = e.Delta > 0 ? SmallStep : -SmallStep;
-            if (Timer.Active) Adjust(step); else StepMinutes(step);
+            Nudge(e.Delta > 0 ? SmallStep : -SmallStep);
         };
 
-        Click("CloseButton", HideToTray);
+        Click("CloseButton", CloseClicked);
         Click("MinButton", delegate { Window.WindowState = WindowState.Minimized; });
         Click("MiniButton", delegate { SetMini(!MiniShown); if (MiniShown) Window.Hide(); });
-        Click("SettingsButton", delegate { ShowSettings(!SettingsShown); });
+        Click("SettingsButton", ToggleSettings);
         Click("MenuMini", delegate { SetMini(!MiniShown); });
-        Click("MenuSettings", delegate { ShowSettings(!SettingsShown); });
-        Click("MenuAbout", delegate { ShowSettings(true); ShowTab(7); });
+        Click("MenuSettings", ToggleSettings);
+        Click("MenuAbout", delegate { OpenTab(7); });
         Click("StartButton", delegate { if (Timer.Active || alerting) Cancel(); else StartChosen(); });
         Click("PauseButton", TogglePause);
         Click("MinusBig", delegate { Adjust(-BigStep); });
@@ -127,6 +129,7 @@ public partial class TimerApp
         hotkeys = new HotKeys(Settings, source.Handle);
         hotkeys.Register();
         BuildTabs();
+        BuildMotion();
         BuildPresets();
     }
 
@@ -189,6 +192,7 @@ public partial class TimerApp
     {
         if (loading) return;
         Settings.Save();
+        ShowNextBedtime();
         UpdateView();
     }
 
@@ -292,7 +296,7 @@ public partial class TimerApp
         TextBox typing = Keyboard.FocusedElement as TextBox;
         if (e.Key == Key.Escape)
         {
-            if (alerting) Cancel(); else if (SettingsShown) ShowSettings(false); else HideToTray();
+            if (alerting) Cancel(); else if (SettingsShown) SlideSettings(false); else HideToTray();
             e.Handled = true;
         }
         else if (e.Key == Key.Enter && typing != null)
@@ -301,12 +305,36 @@ public partial class TimerApp
             else typing.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next)); // commits a settings box
             e.Handled = true;
         }
+        else if (e.Key == Key.F1) { OpenTab(7); e.Handled = true; }
+        else if (Keyboard.Modifiers == ModifierKeys.Control && Shortcut(e.Key)) e.Handled = true;
+        else if (typing == null && Keyboard.Modifiers != ModifierKeys.Control && (e.Key == Key.Add || e.Key == Key.OemPlus || e.Key == Key.Subtract || e.Key == Key.OemMinus))
+        {
+            Nudge(e.Key == Key.Add || e.Key == Key.OemPlus ? SmallStep : -SmallStep);
+            e.Handled = true;
+        }
         else if (e.Key == Key.Space && Timer.Active && (Keyboard.FocusedElement == Window || Keyboard.FocusedElement == null))
         {
             TogglePause();
             e.Handled = true;
         }
     }
+
+    // Combinations with Ctrl, while the timer window is in front.
+    public bool Shortcut(Key key)
+    {
+        int digit = key >= Key.D1 && key <= Key.D9 ? key - Key.D1 : key >= Key.NumPad1 && key <= Key.NumPad9 ? key - Key.NumPad1 : -1;
+        if (digit >= 0)
+        {
+            if (Timer.Active || digit >= Presets().Count) return false; // never replaces a running countdown
+            StartPreset(Presets()[digit]);
+        }
+        else if (key == Key.OemComma) ToggleSettings();
+        else if (key == Key.M) SetMini(!MiniShown);
+        else return false;
+        return true;
+    }
+
+    void Nudge(int minutes) { if (Timer.Active) Adjust(minutes); else StepMinutes(minutes); }
 
     void HotKey(int i)
     {
@@ -326,11 +354,20 @@ public partial class TimerApp
             if (edge > 0) { handled = true; return (IntPtr)edge; }
         }
         else if (msg == 0x0024) FitMaximized(hwnd, l);
+        else if (msg == 0x0214) { LimitSize(hwnd, w.ToInt32(), l); handled = true; return (IntPtr)1; }
         else if (msg == 0x0231) sizeBefore = new Size(Window.ActualWidth, Window.ActualHeight);
         else if (msg == 0x0232 && sizeBefore != new Size(Window.ActualWidth, Window.ActualHeight)) Resized();
         else if (msg == 0x007E || msg == 0x001A && w.ToInt32() == 0x2F) // screens or the taskbar changed
             Window.Dispatcher.BeginInvoke(DispatcherPriority.Background, new System.Action(Redock));
+        else if (msg == 0x001A || msg == 0x0320) // Windows' own colors may have changed
+            Window.Dispatcher.BeginInvoke(DispatcherPriority.Background, new System.Action(SystemColorsChanged));
         return IntPtr.Zero;
+    }
+
+    void SystemColorsChanged()
+    {
+        if (loading || exiting || !Theme.MatchWindows(Settings.GetInt("syscolor", 0, 0, 2)) || !theme.Modern && !piece.Modern) return;
+        ApplyTheme();
     }
 
     void ShowProgress()
@@ -341,6 +378,30 @@ public partial class TimerApp
     }
 
     // ---------- Size ----------
+
+    const double MinZoom = 0.8; // any smaller and the text is hard to read
+
+    // The nearest size, no smaller than asked for, where everything fits. fix: 1 width is being changed, 2 height, 0 both.
+    public static Size Smallest(double w, double h, double pane, int fix)
+    {
+        double tallW = (380 + pane) * MinZoom + Shadow, tallH = 668 * MinZoom + Shadow, wideW = (690 + pane) * MinZoom + Shadow, wideH = 440 * MinZoom + Shadow;
+        Size tall = new Size(Math.Max(w, tallW), Math.Max(h, tallH)), wide = new Size(Math.Max(w, wideW), Math.Max(h, wideH));
+        if (fix == 1) return h >= tallH ? tall : wide;
+        if (fix == 2) return w >= wideW ? wide : tall;
+        return tall.Width - w + tall.Height - h <= wide.Width - w + wide.Height - h ? tall : wide;
+    }
+
+    // Stops an edge that's being dragged before the controls get too small.
+    void LimitSize(IntPtr hwnd, int edge, IntPtr rect)
+    {
+        RECT r = (RECT)System.Runtime.InteropServices.Marshal.PtrToStructure(rect, typeof(RECT));
+        double k = Scale(hwnd);
+        Size s = Smallest((r.Right - r.Left) / k, (r.Bottom - r.Top) / k, SettingsShown ? PaneWidth : 0, edge <= 2 ? 1 : edge == 3 || edge == 6 ? 2 : 0);
+        int w = (int)Math.Round(s.Width * k), h = (int)Math.Round(s.Height * k);
+        if (edge == 1 || edge == 4 || edge == 7) r.Left = r.Right - w; else r.Right = r.Left + w;
+        if (edge == 3 || edge == 4 || edge == 5) r.Top = r.Bottom - h; else r.Bottom = r.Top + h;
+        System.Runtime.InteropServices.Marshal.StructureToPtr(r, rect, false);
+    }
 
     Size sizeBefore;
     double plainWidth; // the width to go back to when settings close, or 0
@@ -396,17 +457,17 @@ public partial class TimerApp
         Settings.SetNum("width", width);
         Settings.SetNum("height", Window.Height);
         int dock = Settings.GetInt("dock", -1, -1, 8);
-        if (dock >= 0) DockTo(Window, "", dock, MainPad); else KeepOnScreen();
+        if (dock >= 0) DockTo(Window, "", dock, MainPad); else KeepOnScreen(Window, MainPad);
         Settings.Save();
     }
 
-    void KeepOnScreen()
+    void KeepOnScreen(Window win, double pad)
     {
         RECT r;
         System.Drawing.Rectangle area;
-        int inset = Measure(Window, MainPad, out r, out area), w = r.Right - r.Left, h = r.Bottom - r.Top;
+        int inset = Measure(win, pad, out r, out area), w = r.Right - r.Left, h = r.Bottom - r.Top;
         if (r.Left > area.Right || r.Right < area.Left) return; // hidden off to the side on purpose
-        Move(Window, Math.Max(area.Left - inset, Math.Min(r.Left, area.Right - w + inset)), Math.Max(area.Top - inset, Math.Min(r.Top, area.Bottom - h + inset)));
+        Move(win, Math.Max(area.Left - inset, Math.Min(r.Left, area.Right - w + inset)), Math.Max(area.Top - inset, Math.Min(r.Top, area.Bottom - h + inset)));
     }
 
     // Windows' code for the edge or corner at a screen position, or 0. The visible edge is 16 in from the window's.
@@ -438,11 +499,9 @@ public partial class TimerApp
 
     // ---------- Theme ----------
 
-    static double Brightness(Color c) { return 0.299 * c.R + 0.587 * c.G + 0.114 * c.B; }
-
     static Color ButtonShade(Color c) // dark enough for white text
     {
-        while (Brightness(c) > 118) c = Art.Dark(c, 0.06);
+        while (Art.Brightness(c) > 118) c = Art.Dark(c, 0.06);
         return c;
     }
 
@@ -460,19 +519,21 @@ public partial class TimerApp
     {
         if (loading || exiting || !Theme.Refresh(false)) return;
         ApplyTheme();
-        if (SettingsShown && Settings.GetInt("tab", 0, 0, 8) == 0) ShowTab(0);
+        if (SettingsShown && Settings.GetInt("tab", 0, 0, 7) == 0) ShowTab(0);
     }
 
     public void ApplyTheme()
     {
         theme = Theme.Find(Settings.Get("theme", "0")) ?? Theme.All[0];
+        if (theme.PieceOnly) theme = Theme.All[0];
         Theme own = Theme.Find(Settings.Get("piece", "")) ?? theme;
         piece = own.Piece ?? own;
         glass.Scene.Theme = piece;
         if (miniGlass != null) miniGlass.Scene.Theme = piece;
         ResourceDictionary r = Window.Resources;
-        r["Accent"] = Art.Solid(theme.Light ? Art.Dark(theme.Accent, 0.15) : Art.Light(theme.Accent, theme.Era ? 0.35 : 0.15));
-        Brush fill = Art.Ramp(20, ButtonShade(Brightness(theme.Accent) > 165 ? Art.Mix(theme.Accent, theme.Accent2, 0.55) : theme.Accent), ButtonShade(theme.Accent2));
+        bool modern = theme.Modern;
+        r["Accent"] = Art.Solid(modern ? theme.Accent2 : theme.Light ? Art.Dark(theme.Accent, 0.15) : Art.Light(theme.Accent, theme.Era ? 0.35 : 0.15));
+        Brush fill = modern ? Art.Solid(theme.Accent) : Art.Ramp(20, ButtonShade(Art.Brightness(theme.Accent) > 165 ? Art.Mix(theme.Accent, theme.Accent2, 0.55) : theme.Accent), ButtonShade(theme.Accent2));
         r["AccentFill"] = fill;
         r["PrimaryFill"] = theme.Primary ?? fill;
         r["PrimaryInk"] = Art.Solid(theme.PrimaryInk);
@@ -489,7 +550,8 @@ public partial class TimerApp
         r["Shine"] = theme.Gloss ? Art.Ramp(90, Color.FromArgb(110, 255, 255, 255), Color.FromArgb(40, 255, 255, 255), Color.FromArgb(0, 255, 255, 255), Color.FromArgb(0, 255, 255, 255)) : Brushes.Transparent;
         // A picked button: colored in, or pressed down in the raised style.
         r["OnFill"] = theme.Bevel && theme.Era ? Art.Solid(Color.FromRgb(228, 228, 228)) : fill;
-        r["OnInk"] = theme.Bevel && theme.Era ? Brushes.Black : Brushes.White;
+        r["OnInk"] = theme.Bevel && theme.Era ? Brushes.Black : modern ? Art.Solid(theme.PrimaryInk) : Brushes.White;
+        r["Tip"] = Art.Solid(Art.Mix(theme.Top, theme.Bottom, 0.5));
         r["OnEdgeLight"] = theme.Bevel ? Art.Solid(Color.FromRgb(96, 96, 96)) : Brushes.Transparent;
         r["OnEdgeDark"] = theme.Bevel ? Brushes.White : Brushes.Transparent;
         r["NavOn"] = theme.Bevel && theme.Era || theme.Kind == Kind.WinXP && theme.Era ? Brushes.White : r["Glass"];
@@ -501,6 +563,9 @@ public partial class TimerApp
         r["CapLight"] = theme.Menu ? r["EdgeLight"] : Brushes.Transparent;
         r["CapDark"] = theme.Menu ? r["EdgeDark"] : Brushes.Transparent;
         r[typeof(CheckBox)] = r[theme.ClassicChecks ? "Classic" : "Switch"];
+        r[typeof(System.Windows.Controls.Primitives.ScrollBar)] = r[theme.Bevel ? "RaisedScroll" : "SlimScroll"];
+        r[typeof(Slider)] = r[theme.Bevel ? "RaisedSlider" : "SlimSlider"];
+        Find<UIElement>("Sheen").Visibility = modern || theme.Bevel && theme.Era ? Visibility.Collapsed : Visibility.Visible; // these eras were flat
         ProgressStyle(r, fill);
 
         Border band = Find<Border>("TitleBand");
@@ -537,6 +602,7 @@ public partial class TimerApp
         Find<Border>("Base").Background = Art.Ramp(70, theme.Top, theme.Bottom);
         Find<Border>("Texture").Background = theme.Texture();
         Find<UIElement>("Backdrop").Opacity = 1 - Settings.GetNum("glass", 0);
+        ThemeMenu();
         BitmapImage icon = Picture(IconArt.PiecePng(48, 48, piece, 0.35, false));
         Window.Icon = icon;
         Find<Image>("AppIcon").Source = icon;
@@ -631,6 +697,7 @@ public partial class TimerApp
         s.Flowing = Timer.Active && !Timer.Paused && waiting == null;
         s.Alarm = warned && !Timer.Paused || alerting;
         s.Progress = Timer.Active ? Timer.Progress : 0;
+        s.Saver = piece.Kind == Kind.Win31 && s.Flowing && !s.Alarm && IdleSeconds() > 60;
         s.Left = Timer.Active ? Timer.Remaining : Chosen();
         t.Advance(dt);
     }

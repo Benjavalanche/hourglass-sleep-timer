@@ -29,6 +29,7 @@
     <SolidColorBrush x:Key="CapLight" Color="Transparent"/>
     <SolidColorBrush x:Key="CapDark" Color="Transparent"/>
     <Thickness x:Key="PrimaryWidth">1</Thickness>
+    <SolidColorBrush x:Key="Tip" Color="Black"/>
     <SolidColorBrush x:Key="Accent" Color="#F2A541"/>
     <SolidColorBrush x:Key="Rim" Color="#66FFFFFF"/>
     <FontFamily x:Key="ThemeFont">Segoe UI</FontFamily>
@@ -215,7 +216,7 @@
               <Trigger Property="IsChecked" Value="True">
                 <Setter TargetName="Track" Property="Background" Value="{DynamicResource AccentFill}"/>
                 <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
-                <Setter TargetName="Knob" Property="Fill" Value="White"/>
+                <Setter TargetName="Knob" Property="Fill" Value="{DynamicResource OnInk}"/>
               </Trigger>
               <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource Ink}"/></Trigger>
               <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
@@ -244,7 +245,44 @@
         </Setter.Value>
       </Setter>
     </Style>
-    <Style TargetType="ScrollBar">
+    <Style x:Key="RaisedThumb" TargetType="Thumb">
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Thumb">
+            <Border Background="{DynamicResource Glass}" BorderBrush="{DynamicResource EdgeDark}" BorderThickness="0,0,1.5,1.5">
+              <Border BorderBrush="{DynamicResource EdgeLight}" BorderThickness="1.5,1.5,0,0"/>
+            </Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="RaisedScroll" TargetType="ScrollBar">
+      <Setter Property="Width" Value="14"/>
+      <Setter Property="MinWidth" Value="14"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ScrollBar">
+            <Grid>
+              <Border Background="White" Opacity="0.45"/>
+              <Track x:Name="PART_Track" IsDirectionReversed="True"><Track.Thumb><Thumb Style="{StaticResource RaisedThumb}"/></Track.Thumb></Track>
+            </Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="RaisedSlider" TargetType="Slider">
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Slider">
+            <Grid Height="22" Background="Transparent">
+              <Border Height="4" Background="{DynamicResource Field}" BorderBrush="{DynamicResource EdgeDark}" BorderThickness="1,1,0,0"/>
+              <Track x:Name="PART_Track"><Track.Thumb><Thumb Width="11" Height="20" Style="{StaticResource RaisedThumb}"/></Track.Thumb></Track>
+            </Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="SlimScroll" TargetType="ScrollBar">
       <Setter Property="Width" Value="6"/>
       <Setter Property="MinWidth" Value="6"/>
       <Setter Property="Template">
@@ -259,7 +297,7 @@
         </Setter.Value>
       </Setter>
     </Style>
-    <Style TargetType="Slider">
+    <Style x:Key="SlimSlider" TargetType="Slider">
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Slider">
@@ -271,6 +309,18 @@
                 </Track.Thumb>
               </Track>
             </Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="ToolTip">
+      <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+      <Setter Property="FontFamily" Value="{DynamicResource ThemeFont}"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ToolTip">
+            <Border Background="{DynamicResource Tip}" BorderBrush="{DynamicResource Soft}" BorderThickness="1" Padding="8,4"><ContentPresenter/></Border>
           </ControlTemplate>
         </Setter.Value>
       </Setter>

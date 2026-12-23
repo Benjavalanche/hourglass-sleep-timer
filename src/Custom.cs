@@ -12,7 +12,7 @@ public partial class Theme
     public string Problems = "";              // lines that couldn't be understood
     public ImageSource Picture;               // a custom theme's own timepiece picture
     // The Windows timepieces keep their own colors, so a custom theme borrows the whole thing.
-    public Theme Piece { get { return IsCustom && Kind >= Kind.Win31 && Kind <= Kind.Win11 ? All[(int)Kind + 4] : null; } }
+    public Theme Piece { get { return !IsCustom ? null : Kind == Kind.Toasters ? All[20] : Kind >= Kind.Win31 && Kind <= Kind.Win11 ? All[(int)Kind + 4] : null; } }
     public static List<Theme> Mine = new List<Theme>();
 
     public static string Folder { get { return Path.Combine(Settings.Folder, "Themes"); } }
@@ -60,7 +60,7 @@ style           = flat
 # ----- The timepiece -----
 # hourglass, sundial, candle, alarm clock, tnt, orbs, liquid metal, living ship,
 # windows 3.1, windows 95, windows xp, windows vista, windows 7, windows 10, windows 11,
-# or a picture in this folder, such as moon.png. Pictures dim from the top as time runs out.
+# flying toasters, or a picture in this folder, such as moon.png. Pictures dim from the top as time runs out.
 timepiece       = candle
 
 # Colors for the hourglass and other timepieces
@@ -79,7 +79,7 @@ sound           = church bell
 ";
 
     // In the same order as Kind. A constant, because the example is read while the theme list is being made.
-    const string PieceNames = "hourglass,sundial,candle,alarm clock,tnt,orbs,liquid metal,living ship,windows 3.1,windows 95,windows xp,windows vista,windows 7,windows 10,windows 11";
+    const string PieceNames = "hourglass,sundial,candle,alarm clock,tnt,orbs,liquid metal,living ship,windows 3.1,windows 95,windows xp,windows vista,windows 7,windows 10,windows 11,flying toasters";
 
     public static Theme Parse(string text, string file)
     {
@@ -130,7 +130,7 @@ sound           = church bell
                     break;
                 case "timepiece":
                     int p = Array.IndexOf(PieceNames.Split(','), v.ToLowerInvariant());
-                    if (p >= 0) piece = p;
+                    if (p >= 0) piece = p == 15 ? (int)Kind.Toasters : p;
                     else ok = LoadPicture(t, v);
                     break;
                 case "start button": if (ok = v != "") t.StartText = Cut(v, 28); break;

@@ -30,7 +30,24 @@ public partial class TimerApp
     {
         Window.Show();
         if (Window.WindowState == WindowState.Minimized) Window.WindowState = WindowState.Normal;
+        if (!placed && Window.WindowState == WindowState.Normal) // the screen may be smaller than last time
+        {
+            placed = true;
+            RECT r;
+            System.Drawing.Rectangle area;
+            Measure(Window, MainPad, out r, out area);
+            double tallest = area.Height / Scale(source.Handle) + 24;
+            if (Window.Height > tallest) Window.Height = tallest;
+            KeepOnScreen(Window, MainPad);
+        }
         Window.Activate();
+    }
+    bool placed;
+
+    void CloseClicked()
+    {
+        if (!Settings.GetBool("close.exit", false) || Timer.Active || alerting) { HideToTray(); return; }
+        Window.Dispatcher.BeginInvoke(new System.Action(Exit)); // not while the window is still handling the click
     }
 
     void ToggleWindow() { if (MainShown) Window.Hide(); else ShowWindow(); }
@@ -132,7 +149,7 @@ public partial class TimerApp
             if (Mini == null) BuildMini();
             Mini.Show();
             int dock = Settings.GetInt("mini.dock", -1, -1, 8);
-            if (dock >= 0) DockTo(Mini, "mini.", dock, MiniPad);
+            if (dock >= 0) DockTo(Mini, "mini.", dock, MiniPad); else KeepOnScreen(Mini, MiniPad);
         }
         else if (Mini != null)
         {
@@ -159,7 +176,8 @@ public partial class TimerApp
         Mini.ShowActivated = false;
         Mini.Topmost = true;
         Mini.ResizeMode = ResizeMode.NoResize;
-        Mini.ToolTip = "Double-click to open, right-click for options, scroll to change the time";
+        Mini.ToolTip = "Double-click to open, right-click for options, scroll to change the time, Ctrl and scroll to resize";
+        Mini.Resources.MergedDictionaries.Add(Window.Resources);
         SizeMini();
         double left = Settings.GetNum("mini.left", double.NaN), top = Settings.GetNum("mini.top", double.NaN);
         if (!OnScreen(left, top))
@@ -195,15 +213,39 @@ public partial class TimerApp
             if (Mini != null) Drag(Mini, "mini.", MiniPad);
         };
         Mini.MouseRightButtonUp += delegate { Tray.ContextMenuStrip.Show(Forms.Cursor.Position); };
-        Mini.MouseWheel += delegate(object s, MouseWheelEventArgs e) { Adjust(e.Delta > 0 ? SmallStep : -SmallStep); };
+        Mini.MouseWheel += delegate(object s, MouseWheelEventArgs e) 
+        {
+            if (Keyboard.Modifiers != ModifierKeys.Control) { Adjust(e.Delta > 0 ? SmallStep : -SmallStep); return; }
+            double size = Math.Max(0.6, Math.Min(2.5, Settings.GetNum("mini.size", 1) + (e.Delta > 0 ? 0.1 : -0.1)));
+            Settings.SetNum("mini.size", size);
+            FrameworkElement slider;
+            if (Parts.TryGetValue("mini.size", out slider)) ((Slider)slider).Value = size;
+            SizeMini();
+            Settings.Save();
+        };
     }
 
+    // Grows away from the nearest screen edges, so it never runs off the screen.
     void SizeMini()
     {
         if (Mini == null) return;
         double k = Math.Max(0.6, Math.Min(2.5, Settings.GetNum("mini.size", 1)));
+        Mini.Opacity = 1 - Math.Max(0, Math.Min(0.8, Settings.GetNum("mini.glass", 0)));
+        if (!Mini.IsVisible) { Mini.Width = 130 * k; Mini.Height = 190 * k; return; }
+        RECT old, now;
+        System.Drawing.Rectangle area;
+        Measure(Mini, MiniPad, out old, out area);
         Mini.Width = 130 * k;
         Mini.Height = 190 * k;
+        Mini.UpdateLayout();
+        GetWindowRect(new WindowInteropHelper(Mini).Handle, out now);
+        if (now.Right - now.Left == old.Right - old.Left && now.Bottom - now.Top == old.Bottom - old.Top) return;
+        int dock = Settings.GetInt("mini.dock", -1, -1, 8);
+        if (dock >= 0) { DockTo(Mini, "mini.", dock, MiniPad); return; }
+        bool right = old.Left + old.Right > area.Left + area.Right, low = old.Top + old.Bottom > area.Top + area.Bottom;
+        Move(Mini, right ? old.Right - (now.Right - now.Left) : old.Left, low ? old.Bottom - (now.Bottom - now.Top) : old.Top);
+        KeepOnScreen(Mini, MiniPad);
+        SavePlace(Mini, "mini.");
     }
 
     void ThemeOverlays()
@@ -427,7 +469,7 @@ public partial class TimerApp
             actionItems.Add(Item(when.DropDownItems, Power.Names[i], delegate { SetAction(index); }));
         }
         autoItem = Item(menu.Items, "Start with Windows", delegate { SetAutoStart(!autoItem.Checked); });
-        Item(menu.Items, "Settings", delegate { ShowWindow(); ShowSettings(true); });
+        Item(menu.Items, "Settings", delegate { ShowWindow(); SlideSettings(true); });
         menu.Items.Add(new Forms.ToolStripSeparator());
         Item(menu.Items, "Exit", delegate
         {
@@ -454,6 +496,16 @@ public partial class TimerApp
             if (alerting) { StopAlert(); UpdateView(); }
             ToggleWindow();
         };
+    }
+
+    void ThemeMenu()
+    {
+        if (Tray == null) return;
+        Color back = Art.Mix(theme.Top, theme.Bottom, 0.5), pick = theme.Modern ? theme.Accent : ButtonShade(theme.Accent);
+        MenuLook look = new MenuLook(back, theme.Ink, pick, Art.On(pick));
+        Tray.ContextMenuStrip.Renderer = look;
+        foreach (Forms.ToolStripItem i in Tray.ContextMenuStrip.Items)
+            if (i is Forms.ToolStripMenuItem) ((Forms.ToolStripMenuItem)i).DropDown.Renderer = look;
     }
 
     void BuildStartMenu()

@@ -19,7 +19,8 @@ public static class Pieces
             case Kind.Dynamite: DynamiteFixed(dc, t); break;
             case Kind.Liquid: LiquidFixed(dc, t); break;
             case Kind.Living: LivingFixed(dc, t); break;
-            default: if (t.Kind >= Kind.Win31 && t.Kind <= Kind.Win11) Eras.Fixed(dc, t); break;
+            case Kind.Picture: break;
+            default: if (t.Kind >= Kind.Win31) Eras.Fixed(dc, t); break;
         }
     }
 

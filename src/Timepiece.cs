@@ -13,6 +13,7 @@ public class Scene
     public double Intro = 1;    // 0 to 1 while the start animation plays
     public double Boom = -1;    // 0 to 1 while the finish animation plays
     public bool Active, Flowing, Alarm;
+    public bool Saver;          // nobody is at the PC, so Windows 3.1 shows its screen saver
     public TimeSpan Left;
 }
 

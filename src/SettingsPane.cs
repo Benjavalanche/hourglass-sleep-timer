@@ -12,7 +12,7 @@ using Forms = System.Windows.Forms;
 
 public partial class TimerApp
 {
-    public const string Version = "5.0";
+    public const string Version = "5.1";
     static readonly string[] tabNames = { "Themes", "Timer", "Bedtime", "Alerts", "Hotkeys", "Window", "Install", "About" };
     static readonly string[] tabIcons = { "\uE790", "\uE916", "\uE708", "\uEA8F", "\uE765", "\uE737", "\uE896", "\uE946" };
     public readonly Dictionary<string, FrameworkElement> Parts = new Dictionary<string, FrameworkElement>(); // the open tab's controls, by name
@@ -39,8 +39,17 @@ public partial class TimerApp
         }
     }
 
+    void OpenTab(int index)
+    {
+        bool open = SettingsShown && !closing;
+        if (open) { ShowTab(index); return; }
+        Settings.SetNum("tab", index);
+        if (closing) { EndSlide(); ShowTab(index); } else SlideSettings(true);
+    }
+
     public void ShowSettings(bool on)
     {
+        EndSlide();
         if (on == SettingsShown) return;
         bool normal = Window.WindowState == WindowState.Normal;
         double now = Window.ActualWidth > 0 ? Window.ActualWidth : Window.Width, pane = PaneWidth * zoom;
@@ -81,7 +90,9 @@ public partial class TimerApp
         }
         else
         {
+            if (capturing >= 0) hotkeys.Register();
             capturing = -1;
+            undo = null;
             page.Children.Clear();
             Parts.Clear();
         }
@@ -91,12 +102,15 @@ public partial class TimerApp
     public void ShowTab(int index)
     {
         if (capturing >= 0) { capturing = -1; hotkeys.Register(); }
+        if (undo != null && undoPage != index) undo = null;
+        bool turned = !Parts.ContainsKey("page" + index);
         Settings.SetNum("tab", index);
         Settings.Save();
         tabs[index].IsChecked = true;
         page.Children.Clear();
         Parts.Clear();
-        Find<ScrollViewer>("Scroller").ScrollToTop();
+        Parts["page" + index] = page;
+        if (turned) { Find<ScrollViewer>("Scroller").ScrollToTop(); EasePage(); }
         switch (index)
         {
             case 0: ThemesTab(); break;
@@ -108,6 +122,7 @@ public partial class TimerApp
             case 6: InstallTab(); break;
             default: AboutTab(); break;
         }
+        if (index < pageKeys.Length) { Head("Defaults"); ResetRow(index); }
     }
 
     // ---------- Tabs ----------
@@ -123,7 +138,7 @@ public partial class TimerApp
         {
             bool second = i == 1;
             RadioButton half = Chip(second ? "Timepiece" : "Window style", "Half", second == pickPiece);
-            half.Click += delegate { pickPiece = second; ShowTab(0); };
+            half.Click += delegate { pickPiece = second; ShowTab(0); EasePage(); };
             Parts["half" + i] = half;
             halves.Children.Add(half);
         }
@@ -141,11 +156,21 @@ public partial class TimerApp
         foreach (Theme each in all)
         {
             Theme t = each;
+            if (t.PieceOnly && !pickPiece) continue;
             if (pickPiece) Tile(grid, PieceName(t), t.Piece ?? t, "piece" + t.Id, timepiece == t.Id, delegate { SetTheme(theme.Id, t.Id); });
             else Tile(grid, t.Name, t, "look" + t.Id, look == t.Id, delegate { SetTheme(t.Id, Settings.Get("piece", "")); });
         }
 
-        if (pickPiece) { Note("Match window goes back to the timepiece made for the window style. The timepiece also sets the icon, start button wording and alert sound."); return; }
+        PressRow("Surprise me", delegate
+        {
+            Random any = new Random();
+            string look2 = Theme.All[any.Next(20)].Id;
+            SetTheme(look2, any.Next(3) == 0 ? "" : Theme.All[any.Next(Theme.All.Length)].Id);
+            ShowTab(0);
+        });
+        if (pickPiece) { Note("Match window goes back to the timepiece made for the window style. The timepiece also sets the icon, start button wording and alert sound. Windows 3.1's clock has a surprise for you after a minute away from the PC."); return; }
+        Label("Windows 10 and 11 colors");
+        Choices("syscolor", new[] { "Match this PC", "Light", "Dark" }, 0, delegate { Theme.MatchWindows(Settings.GetInt("syscolor", 0, 0, 2)); ApplyTheme(); ShowTab(0); });
         Head("Make your own");
         Label("1. Press Create a theme. A text file opens, with a note beside every setting.");
         Label("2. Change some colors, save, then click this window. It updates straight away.");
@@ -178,6 +203,7 @@ public partial class TimerApp
 
     static string PieceName(Theme t)
     {
+        if (t.PieceOnly) return t.Name;
         if (t.Kind == Kind.Win31 && !t.IsCustom) return "Clock 3.1";
         return t.Era ? t.Name.Replace("Windows ", "Progress ") : t.Name;
     }
@@ -226,7 +252,6 @@ public partial class TimerApp
         times.TextAlignment = TextAlignment.Left;
         page.Children.Add(times);
         Note("Up to 12, separated by commas. Try 45s, 90m, 1h 30m, 3d or 2w. The longest is 10 years.");
-        PressRow("Back to 1h to 16h", delegate { Settings.Set("presets", DefaultPresets); BuildPresets(); Changed(); ShowTab(1); });
         LabelRow("Small step button", Step("step.small", delegate { return SmallStep; }));
         LabelRow("Large step button", Step("step.big", delegate { return BigStep; }));
 
@@ -237,7 +262,8 @@ public partial class TimerApp
         Note("Shown under the countdown and in alerts, such as \"Oven\" or \"Backup running\".");
 
         Head("When time runs out");
-        Toggle("idlewait", "Wait until I've been away for 5 minutes", false, null);
+        Toggle("idlewait", "Wait until I've been away", false, null);
+        TimeRow("Away means no mouse or keys for", "idle.need", 300, 10, 86400, false);
         Toggle("busywait", "Wait for downloads and heavy work to finish", false, null);
         Note("Holds off until the processor and network have been quiet for a minute.");
         Toggle("upwait", "Wait while this PC is streaming", false, null);
@@ -248,24 +274,13 @@ public partial class TimerApp
             if (m.Success && double.TryParse(m.Groups[1].Value.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out v) && v >= 0.1 && v <= 10000) Settings.SetNum("up.limit", v);
             return UploadLimit.ToString("0.#") + " Mbps";
         }));
-        LabelRow("Stopped when it's under that for", Entry("up.calm", Durations.Short(TimeSpan.FromSeconds(UploadCalm)), delegate(string s)
-        {
-            TimeSpan t;
-            if (Durations.TryParse(s, out t) && t.TotalSeconds >= 10 && t.TotalHours <= 12) Settings.SetNum("up.calm", t.TotalSeconds);
-            return Durations.Short(TimeSpan.FromSeconds(UploadCalm));
-        }));
+        TimeRow("Stopped when it's under that for", "up.calm", 300, 10, 43200, false);
         TextBlock live = Say("Measuring this PC's upload...", 12, "Soft", new Thickness(0, 1, 0, 3));
         Parts["up.now"] = live;
         WatchUpload(live);
         Note("Games and video sent to a TV, tablet or phone upload steadily, usually at 5 to 50 Mbps. The PC stays awake until that stops.");
-        LabelRow("Longest to wait", Entry("waitmax", WaitLabel(), delegate(string s)
-        {
-            TimeSpan t;
-            if (s.Trim() == "0") Settings.SetNum("waitmax", 0);
-            else if (Durations.TryParse(s, out t)) Settings.SetNum("waitmax", t.TotalSeconds);
-            return WaitLabel();
-        }));
-        Note("After this long it goes ahead anyway. Use 0 to wait as long as it takes. ");
+        TimeRow("Longest to wait", "waitmax", 0, 1, Durations.Max.TotalSeconds, true);
+        Note("After this long it goes ahead anyway. Use 0 to wait as long as it takes.");
         Toggle("fade", "Fade the volume out over the last minute", false, delegate { if (!Settings.GetBool("fade", false)) Fader.Restore(); });
         Note("Your volume goes back to normal when you return.");
         Toggle("repeat", "Repeat (Just alert and Open a file only)", false, null);
@@ -274,10 +289,21 @@ public partial class TimerApp
         PressRow("File to open: " + (file == "" ? "none chosen" : Path.GetFileName(file)), delegate { if (PickFile()) ShowTab(1); });
     }
 
-    string WaitLabel()
+    // A box for a length of time, saved in seconds. zero: 0 is allowed and means never.
+    void TimeRow(string label, string key, double fallback, double min, double max, bool zero)
     {
-        double s = Settings.GetNum("waitmax", 0);
-        return s <= 0 ? "0" : Durations.Short(TimeSpan.FromSeconds(s));
+        Func<string> now = delegate
+        {
+            double s = Settings.GetNum(key, fallback);
+            return s <= 0 ? "0" : Durations.Short(TimeSpan.FromSeconds(s));
+        };
+        LabelRow(label, Entry(key, now(), delegate(string s)
+        {
+            TimeSpan t;
+            if (zero && s.Trim() == "0") Settings.SetNum(key, 0);
+            else if (Durations.TryParse(s, out t) && t.TotalSeconds >= min && t.TotalSeconds <= max) Settings.SetNum(key, t.TotalSeconds);
+            return now();
+        }));
     }
 
     // Shows the current upload while the Timer page is open.
@@ -339,7 +365,26 @@ public partial class TimerApp
             row.Children.Add(b);
         }
         page.Children.Add(row);
-        Note("The countdown starts 15 minutes before, and uses the action picked on the timer. Cancel it to skip that night. The app needs to be running, so turn on Start with Windows too.");
+        TimeRow("Start counting this long before", "bedtime.lead", 900, 60, 43200, false);
+        Parts["bedtime.next"] = Say("", 13, "Ink", new Thickness(0, 6, 0, 2));
+        PressRow("Skip the next one", delegate
+        {
+            DateTime next;
+            if (NextBedtime(Timer.Now().ToLocalTime(), out next)) Settings.Set("bedtime.last", Stamp(next));
+            Changed();
+        });
+        ShowNextBedtime();
+        Note("The countdown uses the action picked on the timer. Cancel it to skip that night. The app needs to be running, so turn on Start with Windows too.");
+    }
+
+    void ShowNextBedtime()
+    {
+        FrameworkElement line;
+        if (!Parts.TryGetValue("bedtime.next", out line)) return;
+        DateTime next;
+        bool on = Settings.GetBool("bedtime", false), any = NextBedtime(Timer.Now().ToLocalTime(), out next);
+        ((TextBlock)line).Text = !on ? "Bedtime is off." : any ? "Next: " + next.ToString("dddd ") + next.ToShortTimeString() : "No days are picked.";
+        Parts["Skip the next one"].IsEnabled = on && any;
     }
 
     TextBox Clock(string key, string fallback)
@@ -356,13 +401,7 @@ public partial class TimerApp
     void AlertsTab()
     {
         Head("Warning");
-        LabelRow("Warn me this long before", Entry("warn", WarnSeconds == 0 ? "0" : Durations.Short(TimeSpan.FromSeconds(WarnSeconds)), delegate(string s)
-        {
-            TimeSpan t;
-            if (s.Trim() == "0") Settings.SetNum("warn", 0);
-            else if (Durations.TryParse(s, out t) && t.TotalDays <= 1) Settings.SetNum("warn", t.TotalSeconds);
-            return WarnSeconds == 0 ? "0" : Durations.Short(TimeSpan.FromSeconds(WarnSeconds));
-        }));
+        TimeRow("Warn me this long before", "warn", 60, 1, 86400, true);
         Note("Such as 30s, 2m or 1h. Use 0 for no warning.");
         Head("How to tell me");
         Toggle("notify.window", "Bring the timer to the front", true, null);
@@ -406,6 +445,7 @@ public partial class TimerApp
         }
         page.Children.Add(grid);
         SliderRow("Loudness", "sound.volume", 0.05, 1, 0.7, null);
+        TimeRow("Just alert keeps ringing for", "alert.length", 60, 1, 3600, false);
     }
 
     void HotkeysTab()
@@ -429,7 +469,15 @@ public partial class TimerApp
         }
         Note("Click a box, then press a combination that includes Ctrl, Alt or the Windows key. Backspace clears it and Esc leaves it alone.\n\n\"In use\" means another app or Windows already owns that combination.");
         Head("In the timer window");
-        Note("Space pauses, Enter starts from the time boxes, Esc hides the window, and the mouse wheel over the timepiece changes the time.");
+        Note("Space pauses, Enter starts from the time boxes, Esc goes back or hides the window, and the mouse wheel over the timepiece changes the time.");
+        foreach (string[] k in new[] { new[] { "+  and  -", "Add or remove the small step" }, new[] { "Ctrl + 1 to 9", "Start a quick time" }, new[] { "Ctrl + ,", "Open or close settings" }, new[] { "Ctrl + M", "Show or hide the mini timer" }, new[] { "F1", "About and what's new" } })
+        {
+            TextBlock keys = new TextBlock();
+            keys.Text = k[0];
+            keys.Width = 110;
+            keys.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
+            LabelRow(k[1], keys);
+        }
     }
 
     void CaptureKey(KeyEventArgs e)
@@ -460,7 +508,7 @@ public partial class TimerApp
         sizes.Rows = 1;
         sizes.Margin = new Thickness(-3, 0, -3, 0);
         string[] names = { "Small", "Normal", "Large", "Wide" };
-        double[,] wh = { { 340, 574 }, { 412, 700 }, { 520, 890 }, { 860, 550 } };
+        double[,] wh = { { 340, 575 }, { 412, 700 }, { 520, 890 }, { 860, 550 } };
         for (int i = 0; i < 4; i++)
         {
             int index = i;
@@ -472,10 +520,14 @@ public partial class TimerApp
             sizes.Children.Add(b);
         }
         page.Children.Add(sizes);
-        Note("Or drag any edge or corner. Themes never change the size you pick.");
+        Note("Or drag any edge or corner. It stops where the text would get too small to read.");
         Label("Animation");
         Choices("smooth", new[] { "Barely moves", "Balanced", "Smoothest" }, 1, SyncSpeed);
         Note("Balanced is easy on the battery. Nothing is drawn while the timer is hidden.");
+        Label("Settings motion");
+        Choices("motion", new[] { "Off", "Smooth", "Springy" }, 1, delegate { });
+        Toggle("close.exit", "Close button exits the app", false, null);
+        Note("Otherwise it hides in the notification area. It always hides during a countdown.");
 
         Head("Docking");
         Toggle("snap", "Snap to screen edges when dragged close", true, null);
@@ -490,6 +542,8 @@ public partial class TimerApp
         Head("Mini timer");
         Toggle("mini", "Show the mini timer", false, delegate { SetMini(Settings.GetBool("mini", false)); });
         SliderRow("Size", "mini.size", 0.6, 2.5, 1, delegate { SizeMini(); });
+        SliderRow("Transparency", "mini.glass", 0, 0.8, 0, delegate { SizeMini(); });
+        Note("It grows away from the nearest screen edge. You can also hold Ctrl and scroll over it.");
         Head("Edge bar");
         Choices("bar", new[] { "Off", "Top", "Bottom", "Left", "Right" }, 0, ApplyEdgeBar);
         Note("A thin line along the edge of your main screen that shrinks as time runs out. Clicks pass straight through it.");
@@ -546,10 +600,11 @@ public partial class TimerApp
             : "Not installed. It works fine as it is, but installing adds it to your Start menu. No administrator rights needed.");
         if (!Installer.RunningInstalled) PressRow(Installer.IsInstalled ? "Update the installed copy" : "Install", InstallClicked);
         if (Installer.IsInstalled) PressRow("Uninstall and remove everything", UninstallClicked);
-        Head("Start over");
-        PressRow("Reset all settings", delegate
+        BackupRows();
+        Head("Defaults");
+        PressRow("Return everything to defaults", delegate
         {
-            if (Test || !Ask("Reset every setting, including themes, times and hotkeys? This cancels any countdown.")) return;
+            if (Test || !Ask("Return every setting to its default, including themes, times and hotkeys? This cancels any countdown. Theme files you made are kept.")) return;
             Timer.Stop();
             Program.Relaunch = Installer.CurrentExe;
             Exit();
@@ -569,7 +624,7 @@ public partial class TimerApp
         Head("Credits");
         Label("Idea and direction: Benjavalanche");
         Label("Design and code: Claude Opus 5.6, by Anthropic");
-        Note("Made together in December 2026. The living ship is a fond nod to Moya from Farscape.");
+        Note("Made together in December 2026. The flying toasters in Windows 3.1 are a fond nod to the screen savers of the day.");
 
         Head("Your timers");
         double count = Settings.GetNum("stats.count", 0), minutes = Settings.GetNum("stats.minutes", 0);
@@ -715,12 +770,31 @@ public partial class TimerApp
         s.Maximum = max;
         s.Value = Settings.GetNum(key, fallback);
         s.IsMoveToPointEnabled = true;
-        s.Width = 200;
-        s.ValueChanged += delegate { Settings.SetNum(key, s.Value); if (live != null) live(s.Value); };
+        s.Width = 160;
+        TextBlock value = new TextBlock(); // shows the value, and puts the default back when clicked
+        value.Width = 42;
+        value.TextAlignment = TextAlignment.Right;
+        value.VerticalAlignment = VerticalAlignment.Center;
+        value.Cursor = Cursors.Hand;
+        value.ToolTip = "Click for the default, " + (fallback * 100).ToString("0") + "%";
+        value.Text = (s.Value * 100).ToString("0") + "%";
+        value.SetResourceReference(TextBlock.ForegroundProperty, "Soft");
+        value.MouseLeftButtonDown += delegate(object o, MouseButtonEventArgs e) { s.Value = fallback; Settings.Save(); e.Handled = true; };
+        s.ValueChanged += delegate
+        {
+            Settings.SetNum(key, s.Value);
+            value.Text = (s.Value * 100).ToString("0") + "%";
+            if (live != null) live(s.Value);
+        };
         s.LostMouseCapture += delegate { Settings.Save(); };
         s.LostKeyboardFocus += delegate { Settings.Save(); };
         Parts[key] = s;
-        LabelRow(text, s);
+        Parts[key + ".value"] = value;
+        StackPanel both = new StackPanel();
+        both.Orientation = Orientation.Horizontal;
+        both.Children.Add(s);
+        both.Children.Add(value);
+        LabelRow(text, both);
     }
 
     // ---------- Install and autostart ----------

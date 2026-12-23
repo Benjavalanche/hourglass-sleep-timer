@@ -93,6 +93,7 @@ public class Settings
 
     readonly Dictionary<string, string> values = new Dictionary<string, string>();
     public bool Persist = true;
+    public Dictionary<string, string> All { get { return values; } }
 
     public static Settings Load(bool persist)
     {
@@ -120,7 +121,10 @@ public class Settings
             Directory.CreateDirectory(Folder);
             List<string> lines = new List<string>();
             foreach (KeyValuePair<string, string> kv in values) lines.Add(kv.Key + "=" + kv.Value);
-            File.WriteAllLines(FilePath, lines.ToArray());
+            // Written beside the old file and swapped in, so losing power mid-save can't lose the settings.
+            string fresh = FilePath + ".new";
+            File.WriteAllLines(fresh, lines.ToArray());
+            if (File.Exists(FilePath)) File.Replace(fresh, FilePath, null); else File.Move(fresh, FilePath);
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
