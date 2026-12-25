@@ -21,7 +21,7 @@
 
 I found the sleep options on my PC sorely lacking. The list stops at 5 hours, and the next choice is **Never**. I wanted something like 8 hours.
 
-I also stream Steam games from my gaming PC to other screens, so it needs to stay awake during a game and still go to sleep afterwards.
+I also stream Steam games from my gaming PC to other screens, so it needs to stay awake during a game and still go to sleep afterward.
 
 So I used [Claude](https://claude.com) to develop the app I actually wanted: robust, full of features, and nice to look at.
 
@@ -135,7 +135,7 @@ Put any of these after `SleepTimer.exe` in a desktop shortcut's **Target** box, 
 | --- | --- |
 | `/start 8h` | Start a countdown, replacing any that's running. Without a time, it uses the one set in the timer |
 | `/at 11:30 PM` | Count down to a time of day |
-| `/do sleep` | Used with `/start` or `/at`, picks what happens at the end: `sleep`, `hibernate`, `shutdown`, `restart`, `lock`, `screenoff`, `alert` or `open`. It stays picked afterwards |
+| `/do sleep` | Used with `/start` or `/at`, picks what happens at the end: `sleep`, `hibernate`, `shutdown`, `restart`, `lock`, `screenoff`, `alert` or `open`. It stays picked afterward |
 | `/add 30m` | Add time |
 | `/pause` | Pause or resume |
 | `/cancel` | Cancel the countdown |
