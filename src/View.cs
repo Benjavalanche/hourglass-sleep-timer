@@ -348,6 +348,11 @@ public partial class TimerApp
     IntPtr Hook(IntPtr hwnd, int msg, IntPtr w, IntPtr l, ref bool handled)
     {
         if (msg == 0x0312) { HotKey(w.ToInt32() - 1); handled = true; }
+        else if (msg == Command.Message)
+        {
+            Command c = Command.Receive(l);
+            if (c != null) { handled = true; return (IntPtr)Do(c); }
+        }
         else if (msg == 0x0084 && Window.WindowState == WindowState.Normal) // which edge is the mouse on?
         {
             int edge = Edge(hwnd, (short)(l.ToInt64() & 0xFFFF), (short)(l.ToInt64() >> 16 & 0xFFFF));

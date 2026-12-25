@@ -12,7 +12,7 @@ using Forms = System.Windows.Forms;
 
 public partial class TimerApp
 {
-    public const string Version = "5.2";
+    public const string Version = "5.3";
     static readonly string[] tabNames = { "Themes", "Timer", "Bedtime", "Alerts", "Hotkeys", "Window", "Install", "About" };
     static readonly string[] tabIcons = { "\uE790", "\uE916", "\uE708", "\uEA8F", "\uE765", "\uE737", "\uE896", "\uE946" };
     public readonly Dictionary<string, FrameworkElement> Parts = new Dictionary<string, FrameworkElement>(); // the open tab's controls, by name
@@ -263,7 +263,8 @@ public partial class TimerApp
 
         Head("When time runs out");
         Toggle("idlewait", "Wait until I've been away", false, null);
-        TimeRow("Away means no mouse or keys for", "idle.need", 300, 10, 86400, false);
+        TimeRow("Away means nothing pressed or moved for", "idle.need", 300, 10, 86400, false);
+        Toggle("idle.pads", "Count game controllers too", true, null);
         Toggle("busywait", "Wait for downloads and heavy work to finish", false, null);
         Note("Holds off until the processor and network have been quiet for a minute.");
         Toggle("upwait", "Wait while this PC is streaming", false, null);
@@ -418,6 +419,10 @@ public partial class TimerApp
             end.Tick += delegate { end.Stop(); if (!warned && !alerting) { CloseGlow(); CloseBanner(); Window.Topmost = Settings.GetBool("topmost", false); } };
             end.Start();
         });
+
+        Head("After a sleep");
+        Toggle("notify.night", "Tell me how it went when I'm back", true, null);
+        Note("A Windows notification with when the PC slept, when it woke and what woke it. The latest one is also on the About page.");
 
         Head("Sound");
         UniformGrid grid = new UniformGrid();
@@ -635,7 +640,14 @@ public partial class TimerApp
             string[] f = lines[i].Split('|');
             if (f.Length == 3) Small(f[0] + "   " + f[1] + "   " + f[2]);
         }
-        if (lines.Count > 0) PressRow("Clear history", delegate { History.Clear(); Settings.SetNum("stats.count", 0); Settings.SetNum("stats.minutes", 0); Settings.Save(); ShowTab(7); });
+        string[] night = Settings.Get("night.report", "").Split('|');
+        if (night[0] != "")
+        {
+            Head("The last sleep");
+            Label(night[0]);
+            for (int i = 1; i < night.Length; i++) Small(night[i]);
+        }
+        if (lines.Count > 0) PressRow("Clear history", delegate { History.Clear(); Settings.Remove("night.report"); Settings.SetNum("stats.count", 0); Settings.SetNum("stats.minutes", 0); Settings.Save(); ShowTab(7); });
 
         using (StreamReader r = new StreamReader(typeof(TimerApp).Assembly.GetManifestResourceStream("Changelog")))
         {

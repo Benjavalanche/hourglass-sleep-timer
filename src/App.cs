@@ -24,6 +24,7 @@ public partial class TimerApp
     bool warned, alerting, exiting, loading = true;
     DateTime waitingSince;
     public readonly UploadMeter Upload = new UploadMeter();
+    public readonly PadMeter Pads = new PadMeter();
     string waiting; // why the action is being held back, or null
     string message;
 
@@ -129,7 +130,12 @@ public partial class TimerApp
     public void Adjust(int minutes)
     {
         if (!Timer.Active) return;
-        Timer.Adjust(TimeSpan.FromMinutes(minutes), TimeSpan.FromSeconds(Math.Max(10, WarnSeconds)));
+        Extend(TimeSpan.FromMinutes(minutes));
+    }
+
+    void Extend(TimeSpan change)
+    {
+        Timer.Adjust(change, TimeSpan.FromSeconds(Math.Max(10, WarnSeconds)));
         if (Timer.Remaining.TotalSeconds > WarnSeconds) ClearWarning();
         if (Timer.Remaining.TotalSeconds > 60) Fader.Restore();
         TimerChanged();
@@ -146,6 +152,7 @@ public partial class TimerApp
     {
         warned = false;
         waiting = null;
+        waits.Clear();
         waitingSince = DateTime.MinValue;
         busy.Reset();
         Window.Topmost = Settings.GetBool("topmost", false);
@@ -156,7 +163,9 @@ public partial class TimerApp
     {
         DateTime now = Timer.Now();
         bool wasAsleep = (now - lastTick).TotalSeconds > 30;
+        if (wasAsleep) Woke(lastTick, now);
         lastTick = now;
+        CheckNight(now);
         if (Fader.Active && !Timer.Active && (now - firedAt).TotalSeconds > 5 && IdleSeconds() < 3) Fader.Restore(); // you're back
         if (alerting) Ring(now);
         if (!Timer.Active) CheckBedtime(now.ToLocalTime());
@@ -169,14 +178,20 @@ public partial class TimerApp
             if (!Settings.GetBool("upwait", false)) { }
             else if (left < calm + 30) sending = Math.Max(0, calm - Upload.QuietFor(now, UploadLimit));
             else Upload.Reset();
+            // Controllers have to be watched for the whole time you're supposed to be away.
+            bool mind = Settings.GetBool("idlewait", false);
+            double still = mind && left < AwayNeeded + 30 && Settings.GetBool("idle.pads", true) ? Pads.StillFor(now) : double.MaxValue;
             if (left <= 0)
             {
                 // Already slept past the deadline: don't go straight back to sleep.
                 if (wasAsleep) { Fader.Restore(); Stop("Time ran out while the PC was asleep"); return; }
-                waiting = Settings.GetBool("idlewait", false) && IdleSeconds() < AwayNeeded ? "Time's up. Waiting until you've been away " + Durations.Short(TimeSpan.FromSeconds(AwayNeeded))
+                bool here = mind && Math.Min(IdleSeconds(), still) < AwayNeeded;
+                waiting = here ? "Time's up. Waiting until you've been away " + Durations.Short(TimeSpan.FromSeconds(AwayNeeded))
                     : sending > 0 ? "Time's up. Waiting for streaming to stop\nUploading " + Upload.Mbps.ToString("0.0") + " Mbps, needs " + Durations.Short(TimeSpan.FromSeconds(Math.Ceiling(sending))) + " of quiet"
                     : quiet > 0 ? "Time's up. Waiting for the PC to finish working" : null;
                 if (waitingSince == DateTime.MinValue) waitingSince = now;
+                string reason = waiting == null ? null : here ? "you to step away" : sending > 0 ? "streaming to stop" : "the PC to finish working";
+                if (reason != null && !waits.Contains(reason)) waits.Add(reason);
                 double limit = Settings.GetNum("waitmax", 0);
                 if (waiting == null || limit > 0 && (now - waitingSince).TotalSeconds >= limit) { Fire(); return; }
                 Fader.Restore();
@@ -236,7 +251,8 @@ public partial class TimerApp
         bool canRepeat = action >= Power.Alert && Settings.GetBool("repeat", false);
         LastFired = Power.Names[action];
         firedAt = Timer.Now();
-        History.Add(Settings, Timer.Total, LastFired);
+        string waited = WaitSummary(firedAt, waiting != null);
+        History.Add(Settings, Timer.Total, LastFired + (waited == "" ? "" : ". " + waited));
         Settings.SetNum("stats.count", Settings.GetNum("stats.count", 0) + 1);
         Settings.SetNum("stats.minutes", Settings.GetNum("stats.minutes", 0) + Timer.Total.TotalMinutes);
         string note = Settings.Get("note", "");
@@ -249,9 +265,12 @@ public partial class TimerApp
         else if (!Test)
         {
             Window.Dispatcher.Invoke(DispatcherPriority.Render, new System.Action(delegate { }));
+            DateTime asked = Timer.Now();
+            if (action <= 1) ExpectSleep(asked, action == 1, waited);
             string error = Power.Run(action, new WindowInteropHelper(Window).EnsureHandle(), Settings.Get("open.file", ""));
             lastTick = firedAt = Timer.Now();
-            if (error != null) { Fader.Restore(); message = error; ShowWindow(); }
+            if ((firedAt - asked).TotalSeconds > 30) Woke(asked, firedAt); // Windows only answers once it's awake again
+            if (error != null) { sentToSleep = DateTime.MinValue; Fader.Restore(); message = error; ShowWindow(); }
         }
         if (canRepeat)
         {

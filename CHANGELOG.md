@@ -2,6 +2,14 @@
 
 Hourglass Sleep Timer is made by Benjavalanche (idea and direction) and Claude Opus 5.6 by Anthropic (design and code).
 
+## 5.3 (December 24, 2026)
+
+- See how the night went: when you're back after the timer put the PC to sleep or hibernated it, a notification says when it slept, what it waited for, when it woke and what woke it. The latest report is also on the About page
+- If the PC was told to sleep and didn't, it says so
+- Game controllers count as activity, so "Wait until I've been away" no longer mistakes someone playing for someone gone. A worn stick that drifts a little is ignored
+- Run it from a shortcut, a Stream Deck button or a script: /start 8h, /at 11:30 PM, /add 30m, /pause and /cancel, with /do to choose what happens at the end. If the timer is already open, the command goes to that one
+- History shows how long a countdown waited, and for what
+
 ## 5.2 (December 22, 2026)
 
 - A fresh start is now the Midnight window with its blue hourglass, set for 8 hours. If you already picked a theme, it stays

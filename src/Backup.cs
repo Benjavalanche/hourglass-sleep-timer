@@ -11,9 +11,9 @@ public partial class TimerApp
     static readonly string[][] pageKeys =
     {
         new[] { "theme", "piece", "syscolor" },
-        new[] { "presets", "step.small", "step.big", "note", "idlewait", "idle.need", "busywait", "upwait", "up.limit", "up.calm", "waitmax", "fade", "repeat", "keepawake", "open.file" },
+        new[] { "presets", "step.small", "step.big", "note", "idlewait", "idle.need", "idle.pads", "busywait", "upwait", "up.limit", "up.calm", "waitmax", "fade", "repeat", "keepawake", "open.file" },
         new[] { "bedtime", "bedtime.at", "bedtime.weekend", "bedtime.late", "bedtime.days", "bedtime.lead" },
-        new[] { "warn", "notify.window", "notify.balloon", "notify.flash", "notify.banner", "notify.glow", "sound", "sound.kind", "sound.volume", "sound.file", "alert.length" },
+        new[] { "warn", "notify.window", "notify.balloon", "notify.flash", "notify.banner", "notify.glow", "notify.night", "sound", "sound.kind", "sound.volume", "sound.file", "alert.length" },
         new[] { "key.show", "key.start", "key.pause", "key.add", "key.mini" },
         new[] { "glass", "topmost", "width", "height", "smooth", "motion", "close.exit", "snap", "dock", "mini", "mini.dock", "mini.size", "mini.glass", "bar" },
     };
@@ -70,7 +70,7 @@ public partial class TimerApp
     // Personal to this PC or this moment, so never copied from a file. open.file and sound.file could point at anything.
     static bool Portable(string key)
     {
-        return !key.StartsWith("timer.") && !key.StartsWith("stats.") && Array.IndexOf(new[] { "volume.restore", "open.file", "sound.file", "left", "top", "mini.left", "mini.top", "bedtime.last", "tab" }, key) < 0;
+        return !key.StartsWith("timer.") && !key.StartsWith("stats.") && key != "night.report" && Array.IndexOf(new[] { "volume.restore", "open.file", "sound.file", "left", "top", "mini.left", "mini.top", "bedtime.last", "tab" }, key) < 0;
     }
 
     public void ExportSettings(string path)

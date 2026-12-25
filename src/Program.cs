@@ -2,6 +2,7 @@
 //   /tray                 start hidden in the notification area
 //   /install [/quiet]     install for this user        /uninstall [/quiet]   remove everything
 //   /test [seconds]       dry run: never sleeps, saves or installs anything
+//   /start, /at, /add, /pause, /cancel, /do     see Commands.cs
 using System;
 using System.Diagnostics;
 using System.Reflection;
@@ -10,7 +11,7 @@ using System.Windows;
 
 [assembly: AssemblyTitle("Hourglass Sleep Timer")]
 [assembly: AssemblyProduct("Hourglass Sleep Timer")]
-[assembly: AssemblyVersion("5.2.0.0")]
+[assembly: AssemblyVersion("5.3.0.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 
 public static class Program
@@ -21,6 +22,7 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        args = Command.Tidy(args);
         if (Has(args, "/makeicon")) { IconArt.WriteIco(args[1]); return 0; }
         bool quiet = Has(args, "/quiet");
         try
@@ -34,6 +36,11 @@ public static class Program
             return 1;
         }
 
+        Command command;
+        string wrong = Command.Read(args, out command);
+        if (wrong != null) { if (!quiet) Say(wrong); return 1; }
+        if (Has(args, "/help") || Has(args, "/?")) { Say(Command.Help); return 0; }
+
         bool test = Has(args, "/test");
         string suffix = test ? "Test" : "";
         using (Mutex mutex = new Mutex(false, Name + "Mutex" + suffix))
@@ -42,18 +49,26 @@ public static class Program
         {
             if (!Take(mutex, Has(args, "/relaunched") ? 8000 : 0))
             {
-                if (!Has(args, "/tray")) show.Set();
-                return 0;
+                if (command == null ? !Has(args, "/tray") : Has(args, "/show")) show.Set();
+                int result = command == null ? Command.Done : command.Send(Name + "Window" + suffix);
+                if (result != Command.Done && !quiet) Say(Command.Explain(result));
+                return result == Command.Done ? 0 : 1;
             }
             quit.Reset();
-            Run(args, test, show, quit);
+            if (command != null && command.Verb != "start" && command.Verb != "at") // nothing is open to add to, pause or cancel
+            {
+                mutex.ReleaseMutex();
+                if (!quiet) Say(Command.Explain(Command.NothingRunning));
+                return 1;
+            }
+            Run(args, command, test, show, quit);
             mutex.ReleaseMutex();
         }
         if (Relaunch != null) Process.Start(Relaunch, "/relaunched").Dispose();
         return 0;
     }
 
-    static void Run(string[] args, bool test, EventWaitHandle show, EventWaitHandle quit)
+    static void Run(string[] args, Command command, bool test, EventWaitHandle show, EventWaitHandle quit)
     {
         Application wpf = new Application();
         wpf.ShutdownMode = ShutdownMode.OnExplicitShutdown;
@@ -75,7 +90,15 @@ public static class Program
         int seconds;
         if (test && args.Length > 1 && int.TryParse(args[1], out seconds)) app.Start(TimeSpan.FromSeconds(seconds));
         if (!Has(args, "/tray")) app.ShowWindow();
-        wpf.Run();
+        using (System.IO.MemoryMappedFiles.MemoryMappedFile handle = Command.Publish(Name + "Window" + (test ? "Test" : ""), app.Handle))
+        {
+            if (command != null)
+            {
+                int result = app.Do(command);
+                if (result != Command.Done && !Has(args, "/quiet")) Say(Command.Explain(result));
+            }
+            wpf.Run();
+        }
         a.Unregister(null);
         b.Unregister(null);
     }
